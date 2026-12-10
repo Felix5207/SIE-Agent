@@ -1,32 +1,41 @@
 <div align="center">
-  <img src="public/sie-agent-icon-v2.png" width="120" height="120" alt="SIE Agent — research paper to structured data" />
+  <img src="public/sie-agent-icon-v2.png" width="120" height="120" alt="SIE Agent" />
   <h1>SIE-Agent</h1>
   <p><strong>从论文中提取信息，回到原文核对证据。</strong></p>
   <p>Scientific information extraction with traceable evidence.</p>
-  <p>
-    <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-111111?style=flat-square" /></a>
-    <img alt="Workspace: Local" src="https://img.shields.io/badge/Workspace-Local-EA3323?style=flat-square" />
-  </p>
-  <p><a href="#功能">功能</a> · <a href="#安装">安装</a> · <a href="#配置-api">API 配置</a> · <a href="#示例与测试">示例与测试</a></p>
 </div>
 
-本地运行的科研文献信息提取工作台。使用 Pi Agent SDK 调用用户配置的模型，通过 MinerU 或本地文档适配器处理资料，将提取结果、来源引用、人工复核和修订记录保存在本地。
+SIE-Agent 是本地科研文献信息提取工作台。选择文献、定义提取列，再通过用户选择的模型和文档解析服务提取、复核并导出带来源的结果。原文、任务状态、人工修订和工作区数据保存在本机。
 
-## 功能
+模型输出、来源关联和图片坐标估算仍需人工核对。使用外部模型或 MinerU 云服务时，相应文献内容会发送给所选服务。
 
-- **选择资料 → 定义提取列 → 提取与复核**：上传论文、附件和表格，默认每篇论文一行。
-- 支持文字、数值、单选、多选等提取列；新增列和资料后继续处理。
-- 点击答案查看支持引文、来源页和图片；支持人工确认、修订及对话复核。
-- 高级工作台支持从表头校准提取规范，或从虚构/自备教学案例学习规则。
-- 项目规范和 Skills 保留版本；数据、任务状态与修订历史存储在 SQLite 中。
-- 导出 CSV 或包含来源与复核记录的 Excel。
-- 支持 OpenAI Chat Completions 兼容接口、OpenAI Responses、Anthropic Messages；PDF 可使用 MinerU 云 API 或自建服务。
+## Windows 客户端
 
-模型输出和来源关联仍需人工核对。系统保留提交的答案及来源，不保证模型引用或科学数值正确。图片坐标估算必须明确允许，结果应作为估计值复核。
+从项目的 Release 下载 Windows x64 安装包 `SIE-Agent-Setup-<版本>-x64.exe`，按向导选择安装位置；或者下载 `SIE-Agent-Portable-<版本>-x64.zip`，解压到可写目录后运行 `SIE-Agent.exe`。便携版根目录中的 `portable.flag` 启用便携模式，程序在同级 `portable-data/` 保存配置与默认工作区。请保留此文件。两种版本均无需预装 Node.js 或 Python。
 
-## 安装
+首次启动引导可帮助设置 API 和工作区。安装版默认在 `%APPDATA%\SIE-Agent` 保存全局配置和默认工作区；卸载安装包不会删除应用数据。
 
-运行应用需要 **Node.js >= 22.19**。Windows 可使用 WSL。发布检查和重新生成示例的开发脚本另需 Python >= 3.10。
+## API 配置
+
+在侧栏 **API 配置** 中自行添加、测试并选择模型连接及 MinerU 连接。模型支持五种协议：OpenAI Chat Completions 兼容接口、OpenAI Responses、Anthropic Messages、Google Gemini 原生 API 和 Azure OpenAI Responses。填写服务的基础地址、模型 ID 和 API Key；Azure 还可指定部署名称和 API 版本。根据模型能力设置工具调用、图片输入等选项。PDF 解析支持 MinerU 云 API 或自建服务；TXT、MD、CSV、XLSX 和 DOCX 可使用本地适配器。
+
+连接由用户在应用中配置，模型和 MinerU 的端点或密钥不会从环境变量回退或自动导入。测试连接可能调用服务并产生费用。切换连接影响后续任务，已排队任务保留提交时的配置。
+
+Windows 桌面客户端使用 Electron `safeStorage`（Windows DPAPI）保护本机主密钥，并使用该密钥加密全局连接凭据。若系统加密不可用，界面会显示本地文件存储，凭据以明文保存在本地；更换 Windows 账户或系统后 DPAPI 密钥可能无法解密，需要重新填写凭据。开发者 Web 模式没有桌面系统密钥保护，凭据存放在本地配置文件中。
+
+## 数据、工作区与备份
+
+工作区存放数据库、原始文献、提取结果、复核记录和模板。客户端支持创建、关联、切换和重命名多个工作区，并可选择自定义目录；迁移功能会复制并校验数据库及资料后更新路径，原目录保留。移动便携目录或更换机器后，若已有工作区路径发生变化，可在客户端重新关联对应目录。
+
+使用客户端的工作区备份功能生成一致性快照 `.sie-backup.zip`，再通过恢复功能导入。备份不包含全局 API 密钥；恢复后请单独配置服务连接。请将备份与原始数据保存在可靠位置。
+
+## 记忆、模板与溯源
+
+可控记忆面板允许人工查看和管理提取规则、项目技能与提示词；任务之间保持隔离，用户决定哪些内容生效。工作区模板库可以跨任务复用字段和规则，支持 JSON 导入与导出。运行记录保留当次使用的配置和规范，Excel 导出包含来源、复核和运行溯源信息，便于回到原文核对。
+
+## 开发与测试
+
+开发者 Web 模式需要 Node.js >= 22.19。发布检查和重新生成示例的开发脚本另需 Python >= 3.10。
 
 ```bash
 git clone https://github.com/Felix5207/SIE-Agent.git
@@ -36,72 +45,18 @@ npm run build
 npm start
 ```
 
-打开 <http://127.0.0.1:3210>。开发模式使用 `npm run dev`。
-
-## 配置 API
-
-1. 在侧栏的 **API 配置** 中添加模型连接，填写服务商的 Base URL、API Key 和模型 ID。
-2. 根据服务选择接口协议。Base URL 不要附加 `/chat/completions`、`/responses` 或 `/messages`。
-3. 选择支持工具调用的模型。需要读取原图时，还应启用并确认图片输入能力。
-4. 添加 MinerU 官方云 API Token 或自建解析服务地址。TXT、MD、CSV、XLSX 和 DOCX 使用本地适配器。
-5. 点击 **保存并测试**，然后选择 **使用此连接**。
-
-连接测试会调用所选服务并消耗少量额度。MinerU 测试使用程序生成的 PDF。切换连接影响后续提交的任务，已经排队的任务保留提交时的配置。
-
-首次启动不导入其他项目或机器上的凭据。密钥保存在 `SIE_DATA_DIR/connections.json`，文件权限为 `0600`，服务端不会在配置响应中回显密钥；该文件并未加密。
-
-## 数据与访问
-
-默认监听 `127.0.0.1:3210`，用于本机或 SSH 转发访问。当前为单用户、单工作空间应用，没有多用户登录和租户隔离，请勿直接暴露到公网。
-
-使用外部模型或 MinerU 云服务时，相应文献内容会发送给所选服务。模型生成、解析及来源判断的质量依赖这些服务。
-
-`data/` 保存数据库、连接配置、原始文献、解析产物、会话和导出结果。`data/`、`.env*`、日志、运行输出及备份均已加入忽略规则，不属于开源发布内容。提交代码前运行 `npm run check:publication`，不要强制添加被忽略的文件。
-
-环境变量模板见 [.env.example](.env.example)；应用不会自动读取 `.env`，请在启动时导出需要的变量。
-
-| 变量 | 默认值 / 用途 |
-| --- | --- |
-| `HOST` / `PORT` | `127.0.0.1` / `3210` |
-| `SIE_DATA_DIR` | 项目内 `data/` |
-| `PI_SDK_PATH` | 可选的 Pi SDK 入口，默认使用 npm 安装的依赖 |
-| `PI_MODELS_PATH` | 显式导入已有配置中的 `qwen-local` provider |
-| `QWEN_BASE_URL` / `QWEN_MODEL` / `QWEN_API_KEY` | 可选的初始本地模型连接 |
-| `MINERU_URL` / `MINERU_MODEL_URL` / `MINERU_API_KEY` | 可选的初始自建 MinerU 连接 |
-
-网页中保存的连接配置优先于初始环境配置。命令型密钥不会被执行。
-
-## 示例与测试
-
-公开示例完全由程序生成，不包含真实论文、真实实验结果或预配置凭据。示例中的数值只用于演示软件流程。PDF 示例仍需配置 MinerU 才能解析。
+打开 <http://127.0.0.1:3210>；开发模式使用 `npm run dev`。Web 服务默认只监听本机，面向单用户使用，不应直接暴露到公网。可设置的开发服务器参数见 [.env.example](.env.example)，应用不会自动读取 `.env`。
 
 ```bash
-npm test
+npm test                    # 使用临时目录和模拟 API，无需真实密钥或 Python
 npm run build
-# 发布检查需要 python3
-npm run check:publication
-
-# 重新生成虚构示例 PDF 和空白 Excel 表头，需安装 requirements.txt
-python3 scripts/generate-examples.py
+npm run check:publication   # 需要 python3
+npm run desktop:dev         # Electron 开发模式
+npm run desktop:pack:win    # 在 Windows 构建 x64 安装包与便携 ZIP，输出到 release/
 ```
 
-测试使用临时目录与模拟 API，不要求真实服务密钥。健康检查：`GET /api/health`。
+公开示例由程序生成，不含真实论文、真实实验结果或预配置凭据；示例数值仅用于演示。可使用 `python3 scripts/generate-examples.py` 重新生成示例（需先安装 `requirements.txt`）。发布前运行发布检查，不要强制提交被忽略的运行数据、凭据或构建产物。
 
-## 目录
+## 目录与许可
 
-| 目录 | 内容 |
-| --- | --- |
-| `web/` | React 工作台和证据阅读界面 |
-| `server/` | 本地 HTTP API、Pi 调用、连接管理、任务及文档处理 |
-| `shared/` | 前后端共享的证据与提取状态逻辑 |
-| `scripts/` | 示例生成与发布检查 |
-| `skills/` | 基础提取方法 |
-| `tests/` | 单元测试、模拟服务测试及虚构资料 |
-| `resources/` | 带许可声明的 GeoNames 地名参考数据 |
-| `examples/` | 生成的虚构 PDF 与空白表头 |
-
-## 许可证与第三方资源
-
-项目原创代码采用 [MIT License](LICENSE)。GeoNames 地名数据使用独立的 CC BY 4.0 许可，归属与转换说明见 [resources/NOTICE.md](resources/NOTICE.md)。依赖项保留各自许可证。
-
-界面流程参考 Elicit；本项目与 Elicit 无隶属关系，不提供其文献数据库。Pi SDK、MinerU 及模型服务的使用条件由各项目和服务商规定。
+`web/` 是 React 界面，`desktop/` 是 Electron 客户端，`server/` 和 `shared/` 提供本地服务与共享逻辑，`tests/` 包含自动化测试，`examples/` 包含虚构示例，`resources/` 包含地名参考数据。项目原创代码采用 [MIT License](LICENSE)。GeoNames 数据采用 CC BY 4.0，归属与转换说明见 [resources/NOTICE.md](resources/NOTICE.md)。各依赖及服务遵循各自的许可和使用条件。本项目与 Elicit 无隶属关系，不提供其文献数据库。

@@ -1,0 +1,39 @@
+appId: io.github.felix5207.sie-agent
+productName: SIE-Agent
+directories:
+  buildResources: build
+  output: release
+asar: true
+asarUnpack:
+  - node_modules/sharp/**/*
+  - node_modules/@img/**/*
+  - node_modules/@hyzyla/pdfium/**/*
+  - examples/**/*
+  - resources/**/*
+files:
+  - desktop/**/*
+  - server/**/*
+  - shared/**/*
+  - dist/**/*
+  - resources/**/*
+  - examples/**/*
+  - build/icon.ico
+  - build/icon.png
+  - package.json
+  - LICENSE
+  - '!**/tests/**'
+  - '!**/*.map'
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: SIE-Agent
+  deleteAppDataOnUninstall: false
+  artifactName: SIE-Agent-Setup-${version}-${arch}.${ext}

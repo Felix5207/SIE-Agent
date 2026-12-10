@@ -23,12 +23,12 @@ if not args.staged:
 paths = sorted(set(subprocess.check_output(command, cwd=ROOT).decode().split("\0")) - {""})
 forbidden_dirs = {
     "data", "outputs", "backups", "uploads", "exports", "sessions", "node_modules",
-    "dist", ".venv", "venv", ".codex", ".pi", "__pycache__", "screenshots",
+    "dist", "release", "portable-data", ".venv", "venv", ".codex", ".pi", "__pycache__", "screenshots",
 }
-forbidden_names = {"connections.json", "auth.json", "models.json", "models-store.json"}
+forbidden_names = {"connections.json", "auth.json", "models.json", "models-store.json", "desktop-config.json", "master.key.dpapi"}
 forbidden_suffixes = {
     ".sqlite", ".db", ".log", ".pem", ".key", ".p12", ".pfx",
-    ".zip", ".tar", ".tgz", ".gz", ".pyc", ".ppt", ".pptx", ".doc", ".docx",
+    ".zip", ".tar", ".tgz", ".gz", ".pyc", ".ppt", ".pptx", ".doc", ".docx", ".exe", ".msi", ".blockmap", ".dpapi",
 }
 patterns = {
     "private key": rb"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----",

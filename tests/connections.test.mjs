@@ -18,7 +18,7 @@ test('new installations can start without the old local provider file',()=>{asse
 test('credentials stay server-side, file is private, updates preserve/replace/clear keys',()=>{
  const saved=saveConnection('models',payload),id=saved.connection.id;
  assert.equal(saved.connection.has_api_key,true);assert.ok(!JSON.stringify(saved).includes(payload.api_key));
- assert.equal(fs.statSync(path.join(temp,'connections.json')).mode&0o777,0o600);
+ if(process.platform!=='win32')assert.equal(fs.statSync(path.join(temp,'connections.json')).mode&0o777,0o600);
  const v2=saveConnection('models',{...saved.connection,name:'Renamed',api_key:''},id);
  assert.equal(selectedConnections().model.api_key,payload.api_key);assert.equal(v2.connection.version,2);
  assert.throws(()=>saveConnection('models',{...saved.connection,name:'stale'},id),/已更新/);

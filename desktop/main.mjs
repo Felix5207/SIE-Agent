@@ -41,7 +41,8 @@ else {
     const keyInfo=loadOrCreateMasterKey(configDir,safeStorage);
     backend=new BackendController(keyInfo);await backend.start(getWorkspaceState(configDir).activeWorkspace.path);
     const bounds=getWorkspaceState(configDir).windowBounds||{width:1380,height:880};
-    mainWindow=new BrowserWindow({...bounds,minWidth:850,minHeight:600,webPreferences:{preload:path.join(appRoot,'desktop/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+    const icon=path.join(appRoot,process.platform==='win32'?'build/icon.ico':'build/icon.png');
+    mainWindow=new BrowserWindow({...bounds,minWidth:850,minHeight:600,...(fs.existsSync(icon)?{icon}:{}),webPreferences:{preload:path.join(appRoot,'desktop/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
     const current=url=>{try{return new URL(url).origin===backend.url;}catch{return false;}};
     const openExternal=url=>{try{if(['http:','https:'].includes(new URL(url).protocol))shell.openExternal(url);}catch{}};
     mainWindow.webContents.setWindowOpenHandler(({url})=>{

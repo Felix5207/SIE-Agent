@@ -5,6 +5,15 @@ backups/
 uploads/
 exports/
 sessions/
+release/
+portable-data/
+desktop-config.json
+master.key*
+*.dpapi
+*.sie-backup.zip
+*.exe
+*.msi
+*.blockmap
 connections.json
 auth.json
 models.json

@@ -28,8 +28,10 @@ test('unpack validates all paths, filters hidden files, and preserves nested fil
   await assert.rejects(op('unpack', await writeZip('slip.zip', slip), { output: file('slip') }), /不安全路径/);
   const link = new JSZip(); link.file('link', '../outside', { unixPermissions: 0o120777 });
   await assert.rejects(op('unpack', await writeZip('link.zip', link, { platform: 'UNIX' }), { output: file('link') }), /符号链接/);
-  await fs.mkdir(file('existing'), { recursive: true }); await fs.symlink(dir, file('existing/nested'));
-  await assert.rejects(op('unpack', file('ok.zip'), { output: file('existing') }), /符号链接/);
+  if (process.platform !== 'win32') {
+    await fs.mkdir(file('existing'), { recursive: true }); await fs.symlink(dir, file('existing/nested'));
+    await assert.rejects(op('unpack', file('ok.zip'), { output: file('existing') }), /符号链接/);
+  }
 });
 test('unpack enforces file count and declared uncompressed sizes before extracting', async () => {
   const many = new JSZip(); for (let i = 0; i < 501; i++) many.file(`f${i}`, 'x');

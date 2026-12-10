@@ -18,7 +18,7 @@ const config=path.join(root,'config'),source=path.join(config,'workspaces','defa
 const storage={isEncryptionAvailable:()=>true,encryptString:s=>Buffer.from(`wrapped:${s}`),decryptString:b=>{const s=b.toString();if(!s.startsWith('wrapped:'))throw Error('bad');return s.slice(8);}};
 test('master key is wrapped, stable, and never overwritten on corruption',()=>{
   const dir=path.join(root,'keys'),first=loadOrCreateMasterKey(dir,storage),file=path.join(dir,'master.key.dpapi');
-  assert.equal(first.key.length,32);assert.equal(first.mode,'electron-dpapi');assert.equal(fs.statSync(file).mode&0o777,0o600);
+  assert.equal(first.key.length,32);assert.equal(first.mode,'electron-dpapi');if(process.platform!=='win32')assert.equal(fs.statSync(file).mode&0o777,0o600);
   assert.deepEqual(loadOrCreateMasterKey(dir,storage).key,first.key);
   fs.writeFileSync(file,'corrupt');const broken=loadOrCreateMasterKey(dir,storage);assert.equal(broken.key,null);assert.match(broken.keyError,/无法解密/);assert.equal(fs.readFileSync(file,'utf8'),'corrupt');
   assert.deepEqual(loadOrCreateMasterKey(path.join(root,'fallback'),null),{key:null,mode:'file-0600',keyError:null});

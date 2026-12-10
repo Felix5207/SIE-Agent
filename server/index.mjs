@@ -1,4 +1,5 @@
 import {startServer} from './app.mjs';
 
-const {url}=await startServer();
-console.log(`SIE-Agent ready at ${url} (${process.env.NODE_ENV||'development'})`);
+const production=process.env.NODE_ENV==='production'||process.argv.includes('--production');
+const {url}=await startServer({production});
+console.log(`SIE-Agent ready at ${url} (${production?'production':'development'})`);
