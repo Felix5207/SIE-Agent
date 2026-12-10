@@ -9,11 +9,30 @@ import {createWorkflow,reviewQueue} from './workflow.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA = path.resolve(process.env.SIE_DATA_DIR || path.join(ROOT, 'data'));
-export const MINERU = process.env.MINERU_URL || 'http://127.0.0.1:8001';
-export const MINERU_MODEL = process.env.MINERU_MODEL_URL || 'http://127.0.0.1:30000';
+export const CONFIG_DIR = path.resolve(process.env.SIE_CONFIG_DIR || DATA);
 export const id = (prefix = '') => prefix + crypto.randomUUID().slice(0, 12);
 export const now = () => new Date().toISOString();
 fs.mkdirSync(DATA, { recursive: true });
+fs.mkdirSync(CONFIG_DIR, { recursive: true });
+const within = (base, target) => { const rel=path.relative(path.resolve(base),target); return rel!=='' && rel!=='..' && !rel.startsWith('..'+path.sep) && !path.isAbsolute(rel); };
+export function toStoredPath(absPath, baseDir=DATA) {
+  const target=path.resolve(absPath);
+  return within(baseDir,target) ? path.relative(path.resolve(baseDir),target).split(path.sep).join('/') : absPath;
+}
+export function resolveStoredPath(storedPath, fallbackRelPath=null, baseDir=DATA) {
+  const base=path.resolve(baseDir);
+  const relative=value=>{const target=path.resolve(base,value.replace(/\\/g,'/'));if(!within(base,target))throw new Error('存储路径超出工作区');return target;};
+  const absolute=value=>path.isAbsolute(value)||/^[A-Za-z]:/.test(value)||/^\\\\/.test(value);
+  const fallback=fallbackRelPath ? relative(fallbackRelPath) : null;
+  if(!storedPath)return fallback;
+  if(typeof storedPath!=='string')throw new Error('存储路径无效');
+  if(!absolute(storedPath))return relative(storedPath);
+  if(fs.existsSync(storedPath))return storedPath;
+  return fallback || storedPath;
+}
+export function resolveProjectFilePath(pid,file,baseDir=DATA) {
+  return resolveStoredPath(file?.path,file?.id?path.posix.join('projects',pid,'originals',file.id+(file.ext||'')):null,baseDir);
+}
 export const db = new DatabaseSync(path.join(DATA, 'sie.sqlite'));
 db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS memories(id TEXT PRIMARY KEY, body TEXT NOT NULL);');
 export function getProject(pid) {

@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {loadPi,modelClient} from './model-client.mjs';
 import {selectedConnections,connectionSnapshot,redactError,redactSecrets} from './connections.mjs';
-import { ROOT,DATA,getProject,saveProject,change,emit,id,now,directory,normalize,applyRecords,validateCell,memories,saveMemory,fieldsFromHeaders,pendingFiles } from './core.mjs';
+import { ROOT,DATA,getProject,saveProject,change,emit,id,now,directory,normalize,applyRecords,validateCell,memories,saveMemory,fieldsFromHeaders,pendingFiles,toStoredPath,resolveStoredPath } from './core.mjs';
 import { parseProject } from './documents.mjs';
 import { setReviewPlan, assertPlanned, reviseCells, appendRecords, runChanges } from './review.mjs';
 import {latestProtocol,activeProtocol,saveProtocol,linkExamples,protocolMarkdown} from './workflow.mjs';
@@ -27,6 +27,9 @@ const {createAgentSession,SessionManager,SettingsManager,DefaultResourceLoader}=
 const agentDir=path.join(DATA,'pi');fs.mkdirSync(agentDir,{recursive:true});
 export const jobs=new Map();
 let chain=Promise.resolve();
+let shuttingDown=false;
+export function enableJobs(){shuttingDown=false;}
+export async function stopJobs(){shuttingDown=true;for(const controller of jobs.values())controller.abort(new Error('服务正在关闭'));await chain.catch(()=>{});}
 const activeStatuses=['queued','parsing','extracting','correcting'];
 export const isBusy=p=>activeStatuses.includes(p.status);
 
@@ -230,10 +233,12 @@ async function sessionFor(pid, runId, signal, mode, target, connections) {
   }
   const sessionDir=path.join(directory(pid),'sessions');fs.mkdirSync(sessionDir,{recursive:true});
   const modelProfile=`${connections.model.id}:${connections.model.version}`;
-  const persisted=mode==='learn'&&start.pi_model_profile===modelProfile&&start.extraction_runtime===11&&start.pi_session_file&&fs.existsSync(start.pi_session_file)&&path.resolve(start.pi_session_file).startsWith(sessionDir+path.sep);
-  const manager=persisted?SessionManager.open(start.pi_session_file,sessionDir):SessionManager.create(ROOT,sessionDir);
+  let sessionFile;
+  try {if(start.pi_session_file){const name=path.posix.basename(start.pi_session_file.replace(/\\/g,'/'));sessionFile=resolveStoredPath(start.pi_session_file,path.posix.join('projects',pid,'sessions',name));}}catch{sessionFile=null;}
+  const persisted=mode==='learn'&&start.pi_model_profile===modelProfile&&start.extraction_runtime===11&&sessionFile&&fs.existsSync(sessionFile)&&path.resolve(sessionFile).startsWith(sessionDir+path.sep);
+  const manager=persisted?SessionManager.open(sessionFile,sessionDir):SessionManager.create(ROOT,sessionDir);
   if(mode==='learn'&&!persisted&&start.messages.length&&!start.context_isolation_reset){const old=start.messages.filter(m=>m.queue_status!=='queued'&&m.role==='user').map(m=>({role:m.role,text:m.text,record_id:m.record_id,field:m.field}));manager.appendCustomMessageEntry('sie-conversation-import','历史对话导入（原记录完整保留，可用 read_conversation 回查）：'+JSON.stringify(old).slice(-100000),false);}
-  change(pid,p=>{if(!persisted&&p.pi_session_file)p.archived_pi_sessions=[...new Set([...(p.archived_pi_sessions||[]),p.pi_session_file])];p.extraction_runtime=11;p.pi_session_file=manager.getSessionFile();const run=p.runs.find(r=>r.id===runId);run.protocol_version=protocol?.version||null;run.session_id=manager.getSessionId();run.context_resumed=!!persisted;});
+  change(pid,p=>{if(!persisted&&p.pi_session_file)p.archived_pi_sessions=[...new Set([...(p.archived_pi_sessions||[]),p.pi_session_file])];p.extraction_runtime=11;p.pi_session_file=toStoredPath(manager.getSessionFile());const run=p.runs.find(r=>r.id===runId);run.protocol_version=protocol?.version||null;run.session_id=manager.getSessionId();run.context_resumed=!!persisted;});
   change(pid,p=>{p.pi_model_profile=modelProfile;});
   const {session}=await createAgentSession({cwd:ROOT,agentDir,modelRuntime:runtime,model,settingsManager:settings,resourceLoader:loader,sessionManager:manager,thinkingLevel:'off',tools:tools.map(t=>t.name),customTools:tools});
   const transform=session.agent.transformContext;
@@ -287,6 +292,7 @@ async function sessionFor(pid, runId, signal, mode, target, connections) {
 }
 
 export function enqueue(pid,mode='extract',target=null) {
+  if(shuttingDown)throw new Error('服务正在关闭');
   const p=getProject(pid);if(mode==='extract'&&p.records.some(r=>Object.values(r.cells).some(c=>c.review==='accepted')))throw new Error('已有人工确认答案，请使用继续未完成项或单元格重提；不能全量覆盖');if(isBusy(p))throw Object.assign(new Error('当前任务仍在运行'),{status:409});
   if(mode!=='correction'&&!p.files.some(f=>f.role!=='template'&&f.status!=='unsupported'))throw new Error('请先上传可解析的正文或附件');
   if(mode!=='correction'&&!p.fields.length)throw new Error('请先添加提取列或导入表头');
@@ -315,12 +321,13 @@ export function enqueue(pid,mode='extract',target=null) {
       e=new Error(redactError(e,Object.values(connections)));
       console.error('[run]',pid,e.message);
       change(pid,p=>{p.status=controller.signal.aborted?'cancelled':'error';p.stage=controller.signal.aborted?'已停止':'需要处理';p.error=controller.signal.aborted?null:e.message;const run=p.runs.find(r=>r.id===runId);run.status=p.status;run.finished_at=now();run.error=e.message;if(!controller.signal.aborted){run.failure=failureInfo(p,e,phase,run);p.failure=run.failure;}});emit(pid,controller.signal.aborted?'info':'error',controller.signal.aborted?'任务已停止，已有结果已保留':e.message);
-    }finally{jobs.delete(pid);resumeFeedback(pid);}
+    }finally{jobs.delete(pid);if(!shuttingDown)resumeFeedback(pid);}
   });
   return {run_id:runId,status:'queued'};
 }
 
 export function resumeFeedback(pid){
+  if(shuttingDown)return;
   const p=getProject(pid);if(isBusy(p)||!p.pending_feedback?.length)return;
   const next=p.pending_feedback[0];
   change(pid,p=>{p.pending_feedback.shift();const m=p.messages.find(m=>m.id===next.message_id);if(m)m.queue_status='running';if(next.policy)p.coordinate_policy=next.policy;});

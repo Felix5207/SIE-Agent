@@ -2,7 +2,7 @@ import {incrementalFileIds} from './extraction-scope.mjs';
 import {columnInstructions,answerFormat} from './column-contract.mjs';
 import {selectedExport} from './export-selection.mjs';
 import path from 'node:path';
-import {ROOT,createProject,getProject,saveProject,publicProject,listProjects,id,now,pendingFiles} from './core.mjs';
+import {ROOT,createProject,getProject,saveProject,publicProject,listProjects,id,now,pendingFiles,resolveProjectFilePath} from './core.mjs';
 import {addFile} from './documents.mjs';
 import {getFolder} from './workspace.mjs';
 
@@ -80,7 +80,7 @@ export function registerExtractionRoutes(app,{editable,enqueue}) {
   app.post('/api/extractions/:pid/import',async(req,res)=>{
     const p=extraction(req.params.pid),items=req.body.items;
     if(!Array.isArray(items)||!items.length||items.length>100)throw new Error('请选择 1–100 篇文献');
-    const files=items.map(item=>{const source=getProject(item.project_id),f=source.files.find(f=>f.id===item.id&&f.role==='document');if(source.trashed_at||!f)throw new Error('来源文件不存在或任务已移入回收站');return f;});
+    const files=items.map(item=>{const source=getProject(item.project_id),f=source.files.find(f=>f.id===item.id&&f.role==='document');if(source.trashed_at||!f)throw new Error('来源文件不存在或任务已移入回收站');return {...f,path:resolveProjectFilePath(source.id,f)};});
     for(const f of files)await addFile(p.id,f.path,f.name);
     res.json(publicProject(getProject(p.id)));
   });

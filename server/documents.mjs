@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { directory, getProject, change, emit, runDocumentOp, id } from './core.mjs';
+import { directory, getProject, change, emit, runDocumentOp, id, toStoredPath, resolveProjectFilePath } from './core.mjs';
 import {selectedConnections,redactError} from './connections.mjs';
 import {extractWithMineru,isContentList,isLayout} from './mineru-client.mjs';
 
@@ -26,7 +26,7 @@ export async function addFile(pid, source, name, role='document') {
   const p=getProject(pid);const previous=p.files.find(f=>f.hash===hash&&f.role===role);
   if(previous)return previous;
   const fid=id('d_');const dest=path.join(directory(pid),'originals',fid+ext);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(source,dest);
-  const file={id:fid,name,ext,role,size:contents.length,hash,path:dest,status:role==='template'?'ready':supported.has(ext)?'pending':'unsupported',pages:0,block_count:0};
+  const file={id:fid,name,ext,role,size:contents.length,hash,path:toStoredPath(dest),status:role==='template'?'ready':supported.has(ext)?'pending':'unsupported',pages:0,block_count:0};
   let fields,examples;
   if(role==='template') {
     const result=await runDocumentOp({op:'template',path:dest});
@@ -58,13 +58,13 @@ export async function parseProject(pid, signal, fileIds=null, connection=selecte
     change(pid,p=>{p.stage=`解析 ${file.name}`;p.files.find(x=>x.id===file.id).status='parsing';});
     emit(pid,'parse',`正在解析 ${file.name}`);
     try {
-      let result,parseVersion='local-adapters-v1';
+      let result,parseVersion='local-adapters-v1';const filePath=resolveProjectFilePath(pid,file);
       const folder=path.join(directory(pid),'parsed',file.id);fs.mkdirSync(folder,{recursive:true});
-      if(['.xlsx','.csv'].includes(file.ext))result=await runDocumentOp({op:'table',path:file.path});
-      else if(['.txt','.md','.docx'].includes(file.ext))result=await runDocumentOp({op:'plain',path:file.path});
+      if(['.xlsx','.csv'].includes(file.ext))result=await runDocumentOp({op:'table',path:filePath});
+      else if(['.txt','.md','.docx'].includes(file.ext))result=await runDocumentOp({op:'plain',path:filePath});
       else {
         parseVersion=connection?.kind==='cloud'?'mineru-cloud-v4':'mineru-self-hosted-tasks';
-        const output=await extractWithMineru(file,folder,connection,signal,{checkpoint:task=>change(pid,p=>{const f=p.files.find(x=>x.id===file.id);f.parse_connection=task;delete f.parse_task_id;})});
+        const output=await extractWithMineru({...file,path:filePath},folder,connection,signal,{checkpoint:task=>change(pid,p=>{const f=p.files.find(x=>x.id===file.id);f.parse_connection=task;delete f.parse_task_id;})});
         const paths=filesUnder(output);const listFile=paths.find(isContentList);const middleFile=paths.find(isLayout);const md=paths.find(x=>x.endsWith('.md'));
         if(!listFile)throw new Error('解析结果缺少 content_list，无法生成可定位证据');
         const raw=JSON.parse(fs.readFileSync(listFile,'utf8'));const middle=middleFile?JSON.parse(fs.readFileSync(middleFile,'utf8')):{};

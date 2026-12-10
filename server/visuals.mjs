@@ -2,7 +2,7 @@ import {coordinateAxis} from './estimates.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {getProject,change,directory,runDocumentOp,now} from './core.mjs';
+import {getProject,change,directory,runDocumentOp,now,resolveProjectFilePath} from './core.mjs';
 import {suggestedGridTicks} from './grid-calibration.mjs';
 
 export async function visualGridHints(pid,evidenceId){
@@ -33,7 +33,7 @@ export async function readVisual(pid, runId, args) {
   const key=crypto.createHash('sha256').update(JSON.stringify({hash:f.hash,page,box,version:1})).digest('hex').slice(0,16);
   const dir=path.join(directory(pid),'visuals');fs.mkdirSync(dir,{recursive:true});
   const dest=path.join(dir,key+'.png');
-  if(!fs.existsSync(dest))await runDocumentOp({op:'visual',path:f.path,page,bbox:box,output:dest});
+  if(!fs.existsSync(dest))await runDocumentOp({op:'visual',path:resolveProjectFilePath(pid,f),page,bbox:box,output:dest});
   const bytes=fs.readFileSync(dest),imageHash=crypto.createHash('sha256').update(bytes).digest('hex');
   const evidenceId=`${f.id}:visual:${key}`;
   const block={id:evidenceId,file_id:f.id,type:'visual',source_type:source?.source_type||source?.type||'image',source_evidence_id:source?.id||null,text:`原始图像：${f.name}，PDF 页序 ${page+1}，原页区域 ${box.join(', ')}。仅有图片读取事实；图中内容须实际观察。`,page_idx:page,bbox:box,source_hash:f.hash,image_hash:imageHash};

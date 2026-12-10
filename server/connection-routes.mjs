@@ -1,6 +1,7 @@
 import {readConnections,connectionView,saveConnection,selectConnections,deleteConnection,normalizeConnection,selectedConnections,redactError,stampTest} from './connections.mjs';
 import {testModel,listRemoteModels} from './model-client.mjs';
 import {testMineru} from './mineru-client.mjs';
+import {getSecretStore} from './secret-store.mjs';
 
 export function registerConnectionRoutes(app) {
   app.get('/api/connections',(req,res)=>res.json(connectionView()));
@@ -35,8 +36,8 @@ export async function connectionHealth() {
     const local=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(c.base_url).hostname);
     const tested=c.last_test&&Date.now()-Date.parse(c.last_test.at)<15*60*1000?c.last_test.ok:null;
     if(!local||tested===false)return[key,tested];
-    try{const base=c.base_url.replace(/\/v1$/,'');const r=await fetch(base+'/health',{headers:c.api_key?{Authorization:`Bearer ${c.api_key}`}:{},redirect:'error',signal:AbortSignal.timeout(2500)});return[key,r.status===404?tested:r.ok];}catch{return[key,false];}
+    try{const base=c.base_url.replace(/\/v1$/,'');const headers=!c.api_key?{}:c.api==='google-generative-ai'?{'x-goog-api-key':c.api_key}:c.api==='azure-openai-responses'?{'api-key':c.api_key}:c.api==='anthropic-messages'?{'x-api-key':c.api_key,'anthropic-version':'2023-06-01'}:{Authorization:`Bearer ${c.api_key}`};const r=await fetch(base+'/health',{headers,redirect:'error',signal:AbortSignal.timeout(2500)});return[key,r.status===404?tested:r.ok];}catch{return[key,false];}
   }));
   const services=Object.fromEntries(entries),values=Object.values(services);
-  return {status:values.includes(false)?'degraded':values.every(v=>v===true)?'ready':'configured',services,model:model?.model||null,model_name:model?.name||null,mineru_name:mineru?.name||null,version:'0.1.0'};
+  return {status:values.includes(false)?'degraded':values.every(v=>v===true)?'ready':'configured',services,model:model?.model||null,model_name:model?.name||null,mineru_name:mineru?.name||null,secret_storage_mode:getSecretStore().mode,configured:{model:!!model,mineru:!!mineru},version:'0.1.0'};
 }
