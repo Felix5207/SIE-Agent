@@ -3,11 +3,12 @@
 Run the tests, build and publication check before submitting a change:
 
 ```bash
-export SIE_PYTHON="$PWD/.venv/bin/python"
 npm test
 npm run build
 npm run check:publication
 ```
+
+The publication check requires Python 3; running the application and its tests does not.
 
 Enable the local check of exact staged contents:
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { runDocumentOp } from './doc-ops/index.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { coordinatePolicy } from './estimates.mjs';
@@ -9,7 +9,6 @@ import {createWorkflow,reviewQueue} from './workflow.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DATA = path.resolve(process.env.SIE_DATA_DIR || path.join(ROOT, 'data'));
-export const PYTHON = process.env.SIE_PYTHON || 'python3';
 export const MINERU = process.env.MINERU_URL || 'http://127.0.0.1:8001';
 export const MINERU_MODEL = process.env.MINERU_MODEL_URL || 'http://127.0.0.1:30000';
 export const id = (prefix = '') => prefix + crypto.randomUUID().slice(0, 12);
@@ -36,16 +35,8 @@ export function directory(pid) {
   if(!/^p_[a-z0-9-]+$/i.test(pid))throw new Error('Invalid project id');
   const p = path.join(DATA,'projects',pid); fs.mkdirSync(p,{recursive:true}); return p;
 }
-export function python(args, timeout=60000) {
-  return new Promise((resolve,reject) => {
-    const child=spawn(PYTHON,[path.join(ROOT,'scripts/documents.py')],{stdio:['pipe','pipe','pipe']});
-    let out='',err=''; const timer=setTimeout(()=>{child.kill();reject(new Error('文档处理超时'));},timeout);
-    child.stdout.on('data',d=>out+=d);child.stderr.on('data',d=>err+=d);
-    child.on('error',e=>{clearTimeout(timer);reject(e);});
-    child.on('close',code=>{clearTimeout(timer);try {const value=JSON.parse(out);if(code||value.error)reject(new Error(value.error||err));else resolve(value);}catch{reject(new Error(err||out||'文档处理失败'));}});
-    child.stdin.on('error',()=>{});child.stdin.end(JSON.stringify(args));
-  });
-}
+export { runDocumentOp };
+export const python = runDocumentOp;
 
 export function fieldsFromHeaders(headers) { return headers.map((name,i)=>({id:`f${i+1}`,name,instructions:'',description:`从当前研究提取「${name}」，根据论文上下文理解字段含义，保留原始单位和证据；未报告时留空。`})); }
 export function createProject(name, instructions='', granularity='group',workflow=null) {

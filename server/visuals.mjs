@@ -2,7 +2,7 @@ import {coordinateAxis} from './estimates.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {getProject,change,directory,python,now} from './core.mjs';
+import {getProject,change,directory,runDocumentOp,now} from './core.mjs';
 import {suggestedGridTicks} from './grid-calibration.mjs';
 
 export async function visualGridHints(pid,evidenceId){
@@ -13,7 +13,7 @@ export async function visualGridHints(pid,evidenceId){
   const file=path.join(directory(pid),'visuals',key+'.png'),cache=file+'.grid.json';
   let hints;
   if(fs.existsSync(cache))hints=JSON.parse(fs.readFileSync(cache,'utf8'));
-  else{hints=await python({op:'grid_lines',path:file});fs.writeFileSync(cache,JSON.stringify(hints));}
+  else{hints=await runDocumentOp({op:'grid_lines',path:file});fs.writeFileSync(cache,JSON.stringify(hints));}
   const p=getProject(pid);let source=b;const visited=new Set();
   while(source?.source_evidence_id&&!visited.has(source.id)){visited.add(source.id);source=p.blocks.find(x=>x.id===source.source_evidence_id);}
   return {...hints,...suggestedGridTicks(source?.text||'',hints),tick_note:'若返回 longitude_ticks/latitude_ticks，为原图 OCR 角度标签与等距网格线数量严格对应的北向上候选。对照原图确认标签方向后可原样用于计算；不包含地图外框。image_point 可选择像素坐标并声明 point_units=pixels，以免混淆图片像素与0–1000坐标。'};
@@ -33,7 +33,7 @@ export async function readVisual(pid, runId, args) {
   const key=crypto.createHash('sha256').update(JSON.stringify({hash:f.hash,page,box,version:1})).digest('hex').slice(0,16);
   const dir=path.join(directory(pid),'visuals');fs.mkdirSync(dir,{recursive:true});
   const dest=path.join(dir,key+'.png');
-  if(!fs.existsSync(dest))await python({op:'visual',path:f.path,page,bbox:box,output:dest});
+  if(!fs.existsSync(dest))await runDocumentOp({op:'visual',path:f.path,page,bbox:box,output:dest});
   const bytes=fs.readFileSync(dest),imageHash=crypto.createHash('sha256').update(bytes).digest('hex');
   const evidenceId=`${f.id}:visual:${key}`;
   const block={id:evidenceId,file_id:f.id,type:'visual',source_type:source?.source_type||source?.type||'image',source_evidence_id:source?.id||null,text:`原始图像：${f.name}，PDF 页序 ${page+1}，原页区域 ${box.join(', ')}。仅有图片读取事实；图中内容须实际观察。`,page_idx:page,bbox:box,source_hash:f.hash,image_hash:imageHash};

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {directory,getProject,python} from './core.mjs';
+import {directory,getProject,runDocumentOp} from './core.mjs';
 import {evidenceKind,validBox} from '../shared/evidence.mjs';
 import {isContentList} from './mineru-client.mjs';
 
@@ -35,7 +35,7 @@ export async function evidenceImage(p,eid){
   if(!f||!['.pdf','.png','.jpg','.jpeg','.webp','.bmp','.tiff'].includes(f.ext)||!validBox(b.bbox))throw Object.assign(new Error('该证据没有可用图片区域，请查看原文'),{status:404});
   const key=crypto.createHash('sha256').update(JSON.stringify([f.hash,b.page_idx,b.bbox])).digest('hex').slice(0,24);
   const folder=path.join(directory(p.id),'reader-images');fs.mkdirSync(folder,{recursive:true});const dest=path.join(folder,key+'.png');
-  if(!fs.existsSync(dest))await python({op:'visual',path:f.path,page:b.page_idx??0,bbox:b.bbox,output:dest});return dest;
+  if(!fs.existsSync(dest))await runDocumentOp({op:'visual',path:f.path,page:b.page_idx??0,bbox:b.bbox,output:dest});return dest;
 }
 export function registerReaderRoutes(app){
   app.get('/api/projects/:pid/files/:fid/reader',(req,res)=>res.json(readerDocument(getProject(req.params.pid),req.params.fid)));

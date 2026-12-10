@@ -4,20 +4,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import {execFileSync} from 'node:child_process';
+import JSZip from 'jszip';
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'sie-mineru-connections-'));
 process.env.SIE_DATA_DIR=temp;process.env.PI_MODELS_PATH=path.join(temp,'missing.json');
-const {db,PYTHON,createProject,getProject}=await import('../server/core.mjs');
+const {db,createProject,getProject}=await import('../server/core.mjs');
 const {extractWithMineru,parserFingerprint,testMineru}=await import('../server/mineru-client.mjs');
 const {addFile,parseProject}=await import('../server/documents.mjs');
 const {readerDocument}=await import('../server/reader.mjs');
 const archive=path.join(temp,'fixture.zip');
-execFileSync(PYTHON,['-c',`import sys,json,zipfile
-with zipfile.ZipFile(sys.argv[1],'w') as z:
- z.writestr('content_list.json',json.dumps([{'type':'text','text':'There were 42 samples.','page_idx':0,'bbox':[100,100,600,200]}]))
- z.writestr('layout.json',json.dumps({'pdf_info':[{'page_idx':0,'page_size':[300,180]}]}))
- z.writestr('full.md','There were 42 samples.')
-`,archive]);
+const fixtureZip=new JSZip();
+fixtureZip.file('content_list.json',JSON.stringify([{type:'text',text:'There were 42 samples.',page_idx:0,bbox:[100,100,600,200]}]));
+fixtureZip.file('layout.json',JSON.stringify({pdf_info:[{page_idx:0,page_size:[300,180]}]}));
+fixtureZip.file('full.md','There were 42 samples.');
+fs.writeFileSync(archive,await fixtureZip.generateAsync({type:'nodebuffer'}));
 const zip=fs.readFileSync(archive),requests=[];let cloudState='done',authFailure=false,batch=0;
 const server=http.createServer(async(req,res)=>{
  const chunks=[];for await(const c of req)chunks.push(c);const body=Buffer.concat(chunks);

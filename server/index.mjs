@@ -3,7 +3,7 @@ import express from 'express';
 import multer from 'multer';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT,DATA,MINERU,MINERU_MODEL,db,getProject,saveProject,listProjects,publicProject,createProject,change,emit,python,id,now,directory,memories,saveMemory,fieldsFromHeaders,validateCell } from './core.mjs';
+import { ROOT,DATA,MINERU,MINERU_MODEL,db,getProject,saveProject,listProjects,publicProject,createProject,change,emit,runDocumentOp,id,now,directory,memories,saveMemory,fieldsFromHeaders,validateCell } from './core.mjs';
 import {workflowAction,approveProtocol,protocolMarkdown,linkExamples,invalidateProtocol,protocolCurrent} from './workflow.mjs';
 import { addFile } from './documents.mjs';
 import { enqueue,resumeFeedback,isBusy,jobs } from './agent.mjs';
@@ -122,14 +122,14 @@ app.post('/api/projects/:pid/manual-edit',(req,res)=>{
 app.get('/api/projects/:pid/export',async(req,res)=>{
   const p=selectedExport(getProject(req.params.pid),req.query.records);if(!p.records.length)throw new Error('暂无可导出结果');
   const dir=path.join(directory(p.id),'exports');fs.mkdirSync(dir,{recursive:true});const dest=path.join(dir,`extraction-${Date.now()}.xlsx`);
-  await python({op:'export',project:p,output:dest,base_url:`${req.protocol}://${req.get('host')}`});res.download(dest,'SIE-Agent-提取结果.xlsx');
+  await runDocumentOp({op:'export',project:p,output:dest,base_url:`${req.protocol}://${req.get('host')}`});res.download(dest,'SIE-Agent-提取结果.xlsx');
 });
 app.get('/api/projects/:pid/files/:fid/original',(req,res)=>{const f=fileOf(req.params.pid,req.params.fid);if(f.ext==='.pdf')res.type('application/pdf').sendFile(f.path);else res.download(f.path,path.basename(f.name));});
 app.get('/api/projects/:pid/files/:fid/page/:page',async(req,res)=>{
   const f=fileOf(req.params.pid,req.params.fid);const page=Number(req.params.page);if(!Number.isInteger(page)||page<0||page>10000)throw new Error('非法页码');
   if(f.ext!=='.pdf'){if(['.png','.jpg','.jpeg','.webp','.bmp','.tiff'].includes(f.ext))return res.sendFile(f.path);throw new Error('此文件使用段落/单元格定位');}
   const dir=path.join(directory(req.params.pid),'previews',f.id);fs.mkdirSync(dir,{recursive:true});const dest=path.join(dir,`${page}.png`);
-  if(!fs.existsSync(dest))await python({op:'render',path:f.path,page,output:dest});res.setHeader('Cache-Control','private, max-age=86400');res.sendFile(dest);
+  if(!fs.existsSync(dest))await runDocumentOp({op:'render',path:f.path,page,output:dest});res.setHeader('Cache-Control','private, max-age=86400');res.sendFile(dest);
 });
 app.get('/api/projects/:pid/runs/:runid/transcript',(req,res)=>{
   const p=getProject(req.params.pid);if(!p.runs.some(r=>r.id===req.params.runid))throw new Error('运行记录不存在');

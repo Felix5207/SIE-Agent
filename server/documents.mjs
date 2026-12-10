@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { directory, getProject, change, emit, python, id } from './core.mjs';
+import { directory, getProject, change, emit, runDocumentOp, id } from './core.mjs';
 import {selectedConnections,redactError} from './connections.mjs';
 import {extractWithMineru,isContentList,isLayout} from './mineru-client.mjs';
 
@@ -12,7 +12,7 @@ export async function addFile(pid, source, name, role='document') {
   const ext=path.extname(name).toLowerCase();
   if(ext==='.zip') {
     const unpackDir=path.join(directory(pid),'unpacked',id());
-    const list=await python({op:'unpack',path:source,output:unpackDir});
+    const list=await runDocumentOp({op:'unpack',path:source,output:unpackDir});
     const results=[];
     for(const item of list) {
       if(path.extname(item.name).toLowerCase()==='.zip') {results.push({skipped:item.name,reason:'嵌套压缩包请先解压'});change(pid,p=>{const warning=`未解析的嵌套压缩包：${item.name}，请解压后上传`;p.import_warnings=[...(p.import_warnings||[]),warning];p.warnings.push(warning);});continue;}
@@ -29,12 +29,12 @@ export async function addFile(pid, source, name, role='document') {
   const file={id:fid,name,ext,role,size:contents.length,hash,path:dest,status:role==='template'?'ready':supported.has(ext)?'pending':'unsupported',pages:0,block_count:0};
   let fields,examples;
   if(role==='template') {
-    const result=await python({op:'template',path:dest});
+    const result=await runDocumentOp({op:'template',path:dest});
     if(p.examples?.length&&JSON.stringify(p.fields.map(f=>f.name))!==JSON.stringify(result.headers))throw new Error('已有教学案例，模板表头必须与案例一致');
     const {fieldsFromHeaders}=await import('./core.mjs');fields=fieldsFromHeaders(result.headers);file.sheet=result.sheet;
   }
   if(role==='example'){
-    const imported=await python({op:'examples',path:dest});
+    const imported=await runDocumentOp({op:'examples',path:dest});
     if(p.fields.length&&JSON.stringify(p.fields.map(f=>f.name))!==JSON.stringify(imported.headers))throw new Error('示范结果表与当前字段名称/顺序不一致，请先统一表头');
     const {fieldsFromHeaders}=await import('./core.mjs');if(!p.fields.length)fields=fieldsFromHeaders(imported.headers);
     examples=imported.rows.map((r,i)=>({...r,id:`${fid}:row${i+1}`,file_id:fid,source_file_ids:[],status:'user_example'}));
@@ -60,8 +60,8 @@ export async function parseProject(pid, signal, fileIds=null, connection=selecte
     try {
       let result,parseVersion='local-adapters-v1';
       const folder=path.join(directory(pid),'parsed',file.id);fs.mkdirSync(folder,{recursive:true});
-      if(['.xlsx','.csv'].includes(file.ext))result=await python({op:'table',path:file.path});
-      else if(['.txt','.md','.docx'].includes(file.ext))result=await python({op:'plain',path:file.path});
+      if(['.xlsx','.csv'].includes(file.ext))result=await runDocumentOp({op:'table',path:file.path});
+      else if(['.txt','.md','.docx'].includes(file.ext))result=await runDocumentOp({op:'plain',path:file.path});
       else {
         parseVersion=connection?.kind==='cloud'?'mineru-cloud-v4':'mineru-self-hosted-tasks';
         const output=await extractWithMineru(file,folder,connection,signal,{checkpoint:task=>change(pid,p=>{const f=p.files.find(x=>x.id===file.id);f.parse_connection=task;delete f.parse_task_id;})});

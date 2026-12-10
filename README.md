@@ -26,19 +26,17 @@
 
 ## 安装
 
-需要 **Node.js >= 22.19**、**Python >= 3.10**。Windows 可使用 WSL。
+运行应用需要 **Node.js >= 22.19**。Windows 可使用 WSL。发布检查和重新生成示例的开发脚本另需 Python >= 3.10。
 
 ```bash
 git clone https://github.com/Felix5207/SIE-Agent.git
 cd SIE-Agent
 npm ci
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
 npm run build
-SIE_PYTHON="$PWD/.venv/bin/python" npm start
+npm start
 ```
 
-打开 <http://127.0.0.1:3210>。开发模式使用 `npm run dev`，同样需要设置 `SIE_PYTHON`。
+打开 <http://127.0.0.1:3210>。开发模式使用 `npm run dev`。
 
 ## 配置 API
 
@@ -66,7 +64,6 @@ SIE_PYTHON="$PWD/.venv/bin/python" npm start
 | --- | --- |
 | `HOST` / `PORT` | `127.0.0.1` / `3210` |
 | `SIE_DATA_DIR` | 项目内 `data/` |
-| `SIE_PYTHON` | `python3`，推荐指向虚拟环境 |
 | `PI_SDK_PATH` | 可选的 Pi SDK 入口，默认使用 npm 安装的依赖 |
 | `PI_MODELS_PATH` | 显式导入已有配置中的 `qwen-local` provider |
 | `QWEN_BASE_URL` / `QWEN_MODEL` / `QWEN_API_KEY` | 可选的初始本地模型连接 |
@@ -79,14 +76,13 @@ SIE_PYTHON="$PWD/.venv/bin/python" npm start
 公开示例完全由程序生成，不包含真实论文、真实实验结果或预配置凭据。示例中的数值只用于演示软件流程。PDF 示例仍需配置 MinerU 才能解析。
 
 ```bash
-# 使用安装步骤中创建的 Python 虚拟环境
-export SIE_PYTHON="$PWD/.venv/bin/python"
 npm test
 npm run build
+# 发布检查需要 python3
 npm run check:publication
 
-# 重新生成虚构示例 PDF 和空白 Excel 表头
-"$SIE_PYTHON" scripts/generate-examples.py
+# 重新生成虚构示例 PDF 和空白 Excel 表头，需安装 requirements.txt
+python3 scripts/generate-examples.py
 ```
 
 测试使用临时目录与模拟 API，不要求真实服务密钥。健康检查：`GET /api/health`。
@@ -98,7 +94,7 @@ npm run check:publication
 | `web/` | React 工作台和证据阅读界面 |
 | `server/` | 本地 HTTP API、Pi 调用、连接管理、任务及文档处理 |
 | `shared/` | 前后端共享的证据与提取状态逻辑 |
-| `scripts/` | 文档适配器、示例生成与发布检查 |
+| `scripts/` | 示例生成与发布检查 |
 | `skills/` | 基础提取方法 |
 | `tests/` | 单元测试、模拟服务测试及虚构资料 |
 | `resources/` | 带许可声明的 GeoNames 地名参考数据 |

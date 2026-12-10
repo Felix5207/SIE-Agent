@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
-import {python} from './core.mjs';
+import {runDocumentOp} from './core.mjs';
 
 export const parserFingerprint = c => crypto.createHash('sha256').update(JSON.stringify([c.kind,c.base_url,c.model_url,c.backend,c.model_version,c.language,c.api_key])).digest('hex');
 const auth = c => c.api_key ? {Authorization:`Bearer ${c.api_key}`} : {};
@@ -98,7 +98,7 @@ export async function extractWithMineru(file,folder,connection,signal,{checkpoin
     }
     const output=path.join(folder,'mineru');
     fs.rmSync(output,{recursive:true,force:true});fs.mkdirSync(output,{recursive:true});
-    await python({op:'unpack',path:path.join(folder,'result.zip'),output});
+    await runDocumentOp({op:'unpack',path:path.join(folder,'result.zip'),output});
     return output;
   } catch(e) {
     signal.throwIfAborted();
