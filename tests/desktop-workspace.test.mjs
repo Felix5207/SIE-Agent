@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {fork} from 'node:child_process';
-import {once} from 'node:events';
+import {EventEmitter,once} from 'node:events';
+import {registerHooks} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
 import JSZip from 'jszip';
 import yauzl from 'yauzl';
@@ -74,5 +75,74 @@ test('restore ignores credentials injected into an otherwise valid backup',async
 });
 test('backup refuses to overwrite an existing temporary file',async()=>{
   const archive=path.join(root,'collision.zip'),temporary=archive+'.tmp';fs.writeFileSync(temporary,'do not overwrite');await assert.rejects(manager.backupWorkspace(path.join(root,'migrated'),archive));assert.equal(fs.readFileSync(temporary,'utf8'),'do not overwrite');
+});
+test('backup snapshots committed WAL data while the writer is open and restores under config workspaces',async()=>{
+  const dir=path.join(root,'wal-source');fs.mkdirSync(dir);const writer=new DatabaseSync(path.join(dir,'sie.sqlite'));
+  try {
+    writer.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE records(value TEXT); INSERT INTO records VALUES ('latest committed data');");
+    assert.ok(fs.statSync(path.join(dir,'sie.sqlite-wal')).size>0);
+    const archive=path.join(root,'wal.zip');await manager.backupWorkspace(dir,archive);
+    const restored=await manager.restoreWorkspaceBackup(config,archive,path.join(config,'workspaces','restored-ws'));
+    const snapshot=new DatabaseSync(path.join(restored.path,'sie.sqlite'),{readOnly:true});
+    try {assert.equal(snapshot.prepare('SELECT value FROM records').get().value,'latest committed data');assert.equal(Object.values(snapshot.prepare('PRAGMA integrity_check').get())[0],'ok');}finally{snapshot.close();}
+    for(const target of [config,path.dirname(config),path.join(config,'bad'),path.join(config,'workspaces')])await assert.rejects(manager.restoreWorkspaceBackup(config,archive,target),/配置目录/);
+    await assert.rejects(manager.restoreWorkspaceBackup(config,archive,path.join(restored.path,'nested')),/嵌套/);
+    if(process.platform!=='win32'){
+      const outside=path.join(root,'symlink-outside');fs.mkdirSync(outside);fs.symlinkSync(outside,path.join(config,'bad-link'));
+      await assert.rejects(manager.restoreWorkspaceBackup(config,archive,path.join(config,'bad-link','new')),/配置目录/);
+      fs.mkdirSync(path.join(config,'bad-real'));fs.symlinkSync(path.join(config,'bad-real'),path.join(root,'alias'));
+      await assert.rejects(manager.restoreWorkspaceBackup(config,archive,path.join(root,'alias','new')),/配置目录/);
+    }
+    assert.throws(()=>manager.createWorkspace(config,{name:'bad',dirPath:path.join(config,'bad')}),/配置目录/);
+    assert.throws(()=>manager.attachWorkspace(config,{name:'bad',dirPath:path.join(config,'bad')}),/配置目录/);
+    await assert.rejects(manager.migrateWorkspaceData(config,'ws_default',path.join(config,'bad')),/配置目录/);
+    const migrated=await manager.migrateWorkspaceData(config,'ws_default',path.join(config,'workspaces','migrated-ws'));
+    assert.equal(migrated.path,path.join(config,'workspaces','migrated-ws'));assert.ok(fs.existsSync(path.join(root,'migrated','sie.sqlite')));
+  } finally {writer.close();}
+});
+test('restore IPC returns to the existing window and only switching restarts the backend',async()=>{
+  const handlers=new Map(),calls=[];
+  globalThis.__sieElectronMock={ipcMain:{handle:(name,handler)=>handlers.set(name,handler)},dialog:{},shell:{}};
+  const hooks=registerHooks({resolve(specifier,context,next){return specifier==='electron'?{url:'mock:sie-electron',shortCircuit:true}:next(specifier,context);},load(url,context,next){return url==='mock:sie-electron'?{format:'module',source:'export const {ipcMain,dialog,shell}=globalThis.__sieElectronMock;',shortCircuit:true}:next(url,context);}});
+  try {
+    const {registerDesktopIpc}=await import('../desktop/ipc.mjs');const contents={mainFrame:{}};
+    const window={webContents:contents,loadURL:async url=>calls.push(['load',url])},backend={url:'http://127.0.0.1:123',request:async type=>{calls.push(['request',type]);return {busy:false};},stop:async()=>calls.push(['stop']),start:async dir=>calls.push(['start',dir])};
+    registerDesktopIpc({window,configDir:config,portable:false,backend,keyInfo:{mode:'electron-dpapi',keyError:'unreadable'}});
+    const event={sender:contents,senderFrame:contents.mainFrame},active=manager.getWorkspaceState(config).activeWorkspace.id;
+    assert.equal((await handlers.get('sie:info')(event)).secretStorageMode,'file-0600');
+    const restored=await handlers.get('sie:restore-workspace')(event,path.join(root,'wal.zip'),path.join(config,'workspaces','ipc-restored'));
+    assert.equal(manager.getWorkspaceState(config).activeWorkspace.id,active);assert.deepEqual(calls,[]);
+    await handlers.get('sie:switch-workspace')(event,restored.id);
+    assert.equal(manager.getWorkspaceState(config).activeWorkspace.id,restored.id);assert.deepEqual(calls.map(c=>c[0]),['request','stop','start','load']);
+  } finally {hooks.deregister();delete globalThis.__sieElectronMock;}
+});
+test('backend starts without an unreadable master key and preserves existing encrypted credentials',async()=>{
+  const configContents=fs.readFileSync(path.join(config,'connections.json'),'utf8');const original=JSON.parse(configContents).models[0].api_key_encrypted;
+  const child=fork(path.resolve('server/desktop-entry.mjs'),[],{env:{...process.env,SIE_DATA_DIR:path.join(root,'migrated'),SIE_CONFIG_DIR:config,SIE_PYTHON:'/nonexistent/python'},stdio:['ignore','ignore','pipe','ipc']});
+  try {
+    const ready=awaitMessage(child,m=>m.type==='ready'||m.type==='error');child.send({type:'init',desktopToken:'recovery-token',production:true});const info=await ready;assert.equal(info.type,'ready');assert.equal(info.secretStorageMode,'file-0600');
+    const headers={'X-SIE-Desktop-Token':'recovery-token'};let res=await fetch(info.url+'/api/connections',{headers});assert.equal(res.status,200);const connection=(await res.json()).models[0];assert.equal(connection.credential_unreadable,true);assert.equal(connection.has_api_key,false);
+    res=await fetch(info.url+'/api/projects',{headers});assert.equal(res.status,200);assert.ok((await res.json()).length>0);
+    res=await fetch(info.url+`/api/connections/models/${connection.id}`,{method:'PATCH',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({version:connection.version,name:'仍可配置'})});assert.equal(res.status,200);assert.equal(JSON.parse(fs.readFileSync(path.join(config,'connections.json'),'utf8')).models[0].api_key_encrypted,original);
+    const reqId=crypto.randomUUID(),reply=awaitMessage(child,m=>m.type==='reply'&&m.reqId===reqId),exit=once(child,'exit');child.send({type:'shutdown',reqId});assert.equal((await reply).ok,true);assert.equal((await exit)[0],0);
+  } finally {if(child.exitCode===null)child.kill();}
+});
+test('desktop main degrades gracefully, passes production mode and opens same-origin originals',async()=>{
+  const appData=path.join(root,'mock-appdata'),keyFile=path.join(appData,'SIE-Agent','master.key.dpapi');fs.mkdirSync(path.dirname(keyFile),{recursive:true});fs.writeFileSync(keyFile,Buffer.from('other-account').toString('base64'));
+  const calls=[],app=new EventEmitter();let child,window,warningResolve,fileResolve;
+  const warned=new Promise(resolve=>{warningResolve=resolve;}),opened=new Promise(resolve=>{fileResolve=resolve;});
+  Object.assign(app,{isPackaged:false,setName(){},setPath(){},getPath:name=>name==='exe'?path.join(root,'bin','electron'):name==='downloads'?root:name==='userData'?path.join(appData,'SIE-Agent'):appData,requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),quit:()=>calls.push(['quit'])});
+  class Child extends EventEmitter {postMessage(message){if(message.type==='init'){calls.push(['init',message]);queueMicrotask(()=>this.emit('message',{type:'ready',url:'http://127.0.0.1:7654',port:7654}));}else if(message.type==='resolve-file'){calls.push(['resolve',message]);queueMicrotask(()=>this.emit('message',{type:'reply',reqId:message.reqId,ok:true,data:{path:path.join(root,'paper.pdf')}}));}}kill(){this.emit('exit',0);}}
+  class Window extends EventEmitter {constructor(){super();window=this;this.webContents=new EventEmitter();this.webContents.mainFrame={};this.webContents.setWindowOpenHandler=handler=>{this.openHandler=handler;};}async loadURL(url){calls.push(['load',url]);}isDestroyed(){return false;}}
+  const dialog={showMessageBox:async options=>{calls.push(['warning',options]);warningResolve();},showErrorBox:(title,message)=>calls.push(['error',title,message])};
+  globalThis.__sieMainMock={app,BrowserWindow:Window,dialog,safeStorage:{isEncryptionAvailable:()=>true,decryptString:()=>{throw new Error('wrong account');}},session:{defaultSession:{webRequest:{onBeforeSendHeaders(){}},on(){}}},shell:{openPath:async file=>{calls.push(['open',file]);fileResolve();return '';},openExternal:url=>calls.push(['external',url])},utilityProcess:{fork:(_file,_args,options)=>{calls.push(['fork',options]);return child=new Child();}},ipcMain:{handle(){}}};
+  const hooks=registerHooks({resolve(specifier,context,next){return specifier==='electron'?{url:'mock:sie-electron-main',shortCircuit:true}:next(specifier,context);},load(url,context,next){return url==='mock:sie-electron-main'?{format:'module',source:'export const {app,BrowserWindow,dialog,safeStorage,session,shell,utilityProcess,ipcMain}=globalThis.__sieMainMock;',shortCircuit:true}:next(url,context);}}),previousArgs=[...process.argv];
+  try {
+    process.argv.push('--production');await import('../desktop/main.mjs?regression');await warned;
+    assert.equal(calls.find(c=>c[0]==='fork')[1].env.NODE_ENV,'production');const init=calls.find(c=>c[0]==='init')[1];assert.equal(init.production,true);assert.equal(init.masterKeyBase64,undefined);assert.equal(fs.readFileSync(keyFile,'utf8'),Buffer.from('other-account').toString('base64'));assert.ok(calls.find(c=>c[0]==='warning'));
+    assert.deepEqual(window.openHandler({url:'http://127.0.0.1:7654/api/projects/p_1/files/f%202/original#page=3'}),{action:'deny'});await opened;
+    const request=calls.find(c=>c[0]==='resolve')[1];assert.equal(request.projectId,'p_1');assert.equal(request.fileId,'f 2');assert.equal(calls.find(c=>c[0]==='open')[1],path.join(root,'paper.pdf'));
+    window.openHandler({url:'https://example.com/help'});assert.equal(calls.find(c=>c[0]==='external')[1],'https://example.com/help');assert.ok(!calls.some(c=>c[0]==='error'||c[0]==='quit'));
+  } finally {process.argv.splice(0,process.argv.length,...previousArgs);hooks.deregister();delete globalThis.__sieMainMock;}
 });
 test.after(()=>fs.rmSync(root,{recursive:true,force:true}));

@@ -20,7 +20,7 @@ class BackendController {
   async start(dataDir){
     if(this.child)throw new Error('后端已在运行');
     this.token=crypto.randomBytes(32).toString('hex');
-    const env={...process.env,SIE_DATA_DIR:dataDir,SIE_CONFIG_DIR:configDir,NODE_ENV:app.isPackaged?'production':process.env.NODE_ENV||'development'};
+    const env={...process.env,SIE_DATA_DIR:dataDir,SIE_CONFIG_DIR:configDir,NODE_ENV:app.isPackaged||process.argv.includes('--production')?'production':process.env.NODE_ENV||'development'};
     delete env.SIE_DESKTOP_TOKEN;delete env.SIE_MASTER_KEY;
     const child=utilityProcess.fork(path.join(appRoot,'server/desktop-entry.mjs'),[],{env,serviceName:'SIE local backend'});this.child=child;
     child.on('message',message=>{if(message.type==='reply'){const pending=this.pending.get(message.reqId);if(pending){this.pending.delete(message.reqId);clearTimeout(pending.timer);message.ok?pending.resolve(message.data):pending.reject(new Error(message.error||'后端操作失败'));}}});
@@ -38,13 +38,19 @@ else {
   app.on('second-instance',()=>{if(mainWindow){if(mainWindow.isMinimized())mainWindow.restore();mainWindow.show();mainWindow.focus();}});
   app.whenReady().then(async()=>{
     initDesktopConfig(configDir,path.join(configDir,'workspaces','default'));
-    const keyInfo=loadOrCreateMasterKey(configDir,safeStorage);if(keyInfo.keyError)throw new Error(keyInfo.keyError);
+    const keyInfo=loadOrCreateMasterKey(configDir,safeStorage);
     backend=new BackendController(keyInfo);await backend.start(getWorkspaceState(configDir).activeWorkspace.path);
     const bounds=getWorkspaceState(configDir).windowBounds||{width:1380,height:880};
     mainWindow=new BrowserWindow({...bounds,minWidth:850,minHeight:600,webPreferences:{preload:path.join(appRoot,'desktop/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
     const current=url=>{try{return new URL(url).origin===backend.url;}catch{return false;}};
     const openExternal=url=>{try{if(['http:','https:'].includes(new URL(url).protocol))shell.openExternal(url);}catch{}};
-    mainWindow.webContents.setWindowOpenHandler(({url})=>{if(!current(url))openExternal(url);return {action:'deny'};});
+    mainWindow.webContents.setWindowOpenHandler(({url})=>{
+      if(current(url)) {
+        const match=new URL(url).pathname.match(/^\/api\/projects\/([^/]+)\/files\/([^/]+)\/original$/);
+        if(match)Promise.resolve().then(()=>backend.request('resolve-file',{projectId:decodeURIComponent(match[1]),fileId:decodeURIComponent(match[2])})).then(async file=>{const error=await shell.openPath(file.path);if(error)throw new Error(error);}).catch(error=>dialog.showErrorBox('无法打开原始文件',error.message));
+      } else openExternal(url);
+      return {action:'deny'};
+    });
     mainWindow.webContents.on('will-navigate',(event,url)=>{if(!current(url)){event.preventDefault();openExternal(url);}});
     session.defaultSession.webRequest.onBeforeSendHeaders((details,callback)=>{
       if(details.webContentsId===mainWindow?.webContents.id && current(details.url))details.requestHeaders['X-SIE-Desktop-Token']=backend.token;
@@ -59,6 +65,7 @@ else {
     registerDesktopIpc({window:mainWindow,configDir,portable,backend,keyInfo});
     mainWindow.on('close',()=>{if(!mainWindow.isMaximized()&&!mainWindow.isMinimized())saveWindowBounds(configDir,mainWindow.getBounds());});
     await mainWindow.loadURL(backend.url);
+    if(keyInfo.keyError)dialog.showMessageBox({type:'warning',title:'本机密钥无法解密',message:keyInfo.keyError,detail:'文献和提取结果仍可使用。请前往 API 配置重新填写密钥；在此期间新密钥以本地文件方式保存。'}).catch(()=>{});
   }).catch(error=>{dialog.showErrorBox('SIE-Agent 启动失败',error.message);app.quit();});
   app.on('window-all-closed',()=>app.quit());
   app.on('before-quit',event=>{if(quitting)return;event.preventDefault();quitting=true;Promise.resolve(backend?.stop()).finally(()=>app.quit());});

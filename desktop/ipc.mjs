@@ -20,7 +20,7 @@ export function registerDesktopIpc({window,configDir,portable,backend,keyInfo}) 
       throw error;
     }
   });
-  handle('info',()=>({...state(),secretStorageMode:keyInfo.mode,keyError:keyInfo.keyError}));
+  handle('info',()=>({...state(),secretStorageMode:keyInfo.keyError?'file-0600':keyInfo.mode,keyError:keyInfo.keyError}));
   handle('dismiss-onboarding',dismissed=>workspaces.setOnboardingDismissed(configDir,dismissed));
   handle('choose-directory',choose);
   handle('open-path',async(target,reveal=false)=>{if(typeof target!=='string')throw new Error('路径无效');if(reveal){shell.showItemInFolder(target);return;}const result=await shell.openPath(target);if(result)throw new Error(result);});
@@ -40,6 +40,6 @@ export function registerDesktopIpc({window,configDir,portable,backend,keyInfo}) 
   handle('restore-workspace',async(backupPath,targetDir,options)=>{
     if(!backupPath){const result=await dialog.showOpenDialog(window,{properties:['openFile'],filters:[{name:'SIE 工作区备份',extensions:['zip']}]});if(result.canceled)return null;backupPath=result.filePaths[0];}
     if(!targetDir)targetDir=await choose();if(!targetDir)return null;
-    return restart(()=>workspaces.restoreWorkspaceBackup(configDir,backupPath,targetDir,options));
+    return exclusive(()=>workspaces.restoreWorkspaceBackup(configDir,backupPath,targetDir,options));
   });
 }

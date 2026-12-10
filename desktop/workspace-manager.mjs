@@ -29,10 +29,17 @@ function normalized(input) {
   return result.toLowerCase();
 }
 function overlap(a,b) {a=normalized(a); b=normalized(b); const inside=(x,y)=>x===y || x.startsWith(y.endsWith(path.sep)?y:y+path.sep); return inside(a,b)||inside(b,a);}
-function validatePath(configDir, dirPath, workspaces, {strictConfig=false, excludeId}={}) {
-  const target=normalized(dirPath), config=normalized(configDir);
-  if (target===config || config.startsWith(target.endsWith(path.sep)?target:target+path.sep) || (strictConfig && overlap(config,target))) throw new Error('工作区目录不能与客户端配置目录重叠');
-  if (workspaces.some(w=>w.id!==excludeId && overlap(w.path,target))) throw new Error('工作区目录不能与已有工作区相同或嵌套');
+function validatePath(configDir, dirPath, workspaces, {excludeId}={}) {
+  const within=(child,parent)=>child.startsWith(parent.endsWith(path.sep)?parent:parent+path.sep);
+  const check=(target,config,workspaceRoot)=>{
+    if(target===config || within(config,target) || (within(target,config) && !within(target,workspaceRoot))) throw new Error('工作区目录不能与客户端配置目录重叠');
+  };
+  // Check both the selected spelling and resolved paths so symlinks cannot bypass the boundary.
+  const lexical=p=>path.resolve(p).toLowerCase();
+  check(lexical(dirPath),lexical(configDir),lexical(path.join(configDir,'workspaces')));
+  const realConfig=normalized(configDir);
+  check(normalized(dirPath),realConfig,path.join(realConfig,'workspaces'));
+  if (workspaces.some(w=>w.id!==excludeId && overlap(w.path,dirPath))) throw new Error('工作区目录不能与已有工作区相同或嵌套');
   return path.resolve(dirPath);
 }
 function ensureEmpty(dir) {
@@ -73,8 +80,8 @@ export function saveWindowBounds(configDir,bounds) {const config=readConfig(conf
 const excluded = rel => rel.split('/').some(part=>/^(previews|uploads|connections\.json|master\.key.*|\.env.*)$/i.test(part) || /\.sqlite-(wal|shm)$/i.test(part));
 function snapshot(source,destination) {
   if (!fs.existsSync(source)) return false;
-  const db=new DatabaseSync(source,{readOnly:true});
-  try { db.exec(`VACUUM INTO '${destination.replaceAll("'", "''")}'`); } finally {db.close();}
+  const db=new DatabaseSync(source);
+  try { db.exec('PRAGMA busy_timeout=5000');db.exec(`VACUUM INTO '${destination.replaceAll("'", "''")}'`); } finally {db.close();}
   integrity(destination);return true;
 }
 function integrity(filename) {const db=new DatabaseSync(filename,{readOnly:true});try {const result=db.prepare('PRAGMA integrity_check').all();if(result.length!==1 || Object.values(result[0])[0]!=='ok')throw new Error('数据库完整性校验失败');}finally{db.close();}}
@@ -85,7 +92,7 @@ async function copyTree(source,target,relative='') {
   else if(stat.isFile()) {await fsp.mkdir(path.dirname(target),{recursive:true});await fsp.copyFile(source,target);}
 }
 export async function migrateWorkspaceData(configDir,workspaceId,targetDir) {
-  const config=readConfig(configDir),ws=workspace(config,workspaceId),target=validatePath(configDir,targetDir,config.workspaces,{strictConfig:true});
+  const config=readConfig(configDir),ws=workspace(config,workspaceId),target=validatePath(configDir,targetDir,config.workspaces);
   if(overlap(ws.path,target))throw new Error('目标目录不能与源目录重叠');ensureEmpty(target);const existed=fs.existsSync(target);await fsp.mkdir(target,{recursive:true});
   try {snapshot(path.join(ws.path,'sie.sqlite'),path.join(target,'sie.sqlite'));for(const part of ['workspace-meta.json','projects','pi'])await copyTree(path.join(ws.path,part),path.join(target,part),part);ws.path=target;writeConfig(configDir,config);return ws;}
   catch(error){await fsp.rm(target,{recursive:true,force:true});if(existed)await fsp.mkdir(target,{recursive:true});throw error;}
@@ -130,7 +137,7 @@ async function extractZip(file,stage) {
   } finally {zip.close();}
 }
 export async function restoreWorkspaceBackup(configDir,backupZipPath,targetDir,{name}={}) {
-  const config=readConfig(configDir),target=validatePath(configDir,targetDir,config.workspaces,{strictConfig:true});ensureEmpty(target);const existed=fs.existsSync(target);
+  const config=readConfig(configDir),target=validatePath(configDir,targetDir,config.workspaces);ensureEmpty(target);const existed=fs.existsSync(target);
   const parent=path.dirname(target);await fsp.mkdir(parent,{recursive:true});const stage=await fsp.mkdtemp(path.join(parent,'.sie-restore-'));let moved=false;
   try {
     await extractZip(backupZipPath,stage);let manifest;try{manifest=JSON.parse(await fsp.readFile(path.join(stage,'manifest.json'),'utf8'));}catch{throw new Error('备份清单无效');}

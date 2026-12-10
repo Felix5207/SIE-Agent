@@ -11,7 +11,7 @@
     "test": "node --test tests/*.test.mjs",
     "check:publication": "python3 scripts/check-publication.py",
     "desktop:dev": "electron .",
-    "desktop:start": "NODE_ENV=production electron ."
+    "desktop:start": "electron . --production"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "0.85.1",
