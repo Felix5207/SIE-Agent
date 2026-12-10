@@ -5,6 +5,7 @@ import path from 'node:path';
 import {ROOT,createProject,getProject,saveProject,publicProject,listProjects,id,now,pendingFiles,resolveProjectFilePath} from './core.mjs';
 import {addFile} from './documents.mjs';
 import {getFolder} from './workspace.mjs';
+import {getTemplate,applyTemplateToProject} from './memory-rules.mjs';
 
 const TYPES = new Set(['text','number','boolean','select','multi']);
 export const DEFAULT_COLUMNS = [
@@ -52,8 +53,9 @@ export function registerExtractionRoutes(app,{editable,enqueue}) {
     const name=String(req.body.name||'未命名提取').trim();if(name.length>200)throw new Error('项目名称最多 200 字');
     const folderId=req.body.folder_id??null;
     if(folderId!==null){if(typeof folderId!=='string')throw new Error('请选择有效项目');getFolder(folderId);}
+    const template=req.body.template_id?getTemplate(req.body.template_id):null;
     const p=createProject(name,'','paper');
-    p.experience='extract';p.folder_id=folderId;p.fields=DEFAULT_COLUMNS.map(f=>normalizeColumn(f));saveProject(p);res.status(201).json(publicProject(p));
+    p.experience='extract';p.folder_id=folderId;p.fields=DEFAULT_COLUMNS.map(f=>normalizeColumn(f));if(template)applyTemplateToProject(p,template,{mode:'replace'});saveProject(p);res.status(201).json(publicProject(p));
   });
   app.post('/api/extractions/example',async(req,res)=>{
     const p=createProject('虚构土壤颗粒研究（软件演示）','这是虚构演示资料，不是真实研究。每篇论文一行，保留原始单位、证据与不确定性。','paper');

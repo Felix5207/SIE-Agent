@@ -59,7 +59,7 @@ export const python = runDocumentOp;
 
 export function fieldsFromHeaders(headers) { return headers.map((name,i)=>({id:`f${i+1}`,name,instructions:'',description:`从当前研究提取「${name}」，根据论文上下文理解字段含义，保留原始单位和证据；未报告时留空。`})); }
 export function createProject(name, instructions='', granularity='group',workflow=null) {
-  const p={id:id('p_'),name:name||'未命名提取项目',instructions,granularity,status:'draft',stage:'准备资料',created_at:now(),updated_at:now(),fields:[],files:[],blocks:[],records:[],events:[],messages:[],history:[],runs:[],warnings:[],applied_memories:[]};
+  const p={id:id('p_'),name:name||'未命名提取项目',instructions,granularity,status:'draft',stage:'准备资料',created_at:now(),updated_at:now(),fields:[],files:[],blocks:[],records:[],events:[],messages:[],history:[],runs:[],warnings:[],applied_memories:[],extraction_rules:[]};
   if(workflow){p.workflow=createWorkflow(workflow.mode,workflow.pilot_size??3);p.examples=[];}
   p.coordinate_policy=coordinatePolicy(null,instructions);directory(p.id);saveProject(p);return p;
 }

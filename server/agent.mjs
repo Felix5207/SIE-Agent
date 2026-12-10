@@ -15,6 +15,7 @@ import { parseProject } from './documents.mjs';
 import { setReviewPlan, assertPlanned, reviseCells, appendRecords, runChanges } from './review.mjs';
 import {latestProtocol,activeProtocol,saveProtocol,linkExamples,protocolMarkdown} from './workflow.mjs';
 import {composeSystem} from './prompts.mjs';
+import {activeProjectRules,ruleSnapshot} from './memory-rules.mjs';
 import {writeProtocolArtifact,recordPrompt} from './harness.mjs';
 import { readVisual,visualGridHints } from './visuals.mjs';
 import { coordinateAxis, coordinatePolicy, reviseCoordinatePair } from './estimates.mjs';
@@ -39,14 +40,14 @@ const result=value=>({content:[{type:'text',text:JSON.stringify(value)}],details
 
 
 async function sessionFor(pid, runId, signal, mode, target, connections) {
-  const start=getProject(pid);const used=[];
-  change(pid,p=>{p.applied_memories=used.map(m=>({id:m.id,version:m.version,scope:m.scope,title:m.title}));p.runs.find(r=>r.id===runId).applied_memories=structuredClone(p.applied_memories);});
+  const start=getProject(pid);const used=[];const activeRules=activeProjectRules(start),appliedRules=ruleSnapshot(activeRules);
+  change(pid,p=>{p.applied_memories=used.map(m=>({id:m.id,version:m.version,scope:m.scope,title:m.title}));p.runs.find(r=>r.id===runId).applied_memories=structuredClone(p.applied_memories);p.applied_rules=appliedRules;p.runs.find(r=>r.id===runId).applied_rules=structuredClone(appliedRules);});
   const {runtime,model,provider}=await modelClient(connections.model,signal);
   const settings=SettingsManager.inMemory({defaultProvider:provider,defaultModel:model.id,defaultThinkingLevel:'off',compaction:{enabled:true,reserveTokens:Math.min(12000,Math.floor(connections.model.context_window/4))},retry:{enabled:true,maxRetries:1}});
   const scopeFiles=new Set(target?.file_ids||start.files.filter(f=>mode==='learn'?['example','reference'].includes(f.role):f.role==='document'||(mode==='correction'&&f.role==='reference')).map(f=>f.id));
   const protocol=mode==='learn'?latestProtocol(start):null;
   const feedbackContext={conversation_messages:start.messages.length,protocol};
-  const system=composeSystem({start,mode,scopeFiles,protocol,feedbackContext,used})+(connections.model.vision?'':'\n当前选择的是纯文本模型，不能读取图片像素。可提取解析正文和表格；仅图中存在的信息须说明模型不支持图片，不得声称已看图或猜测图中内容。');recordPrompt(pid,runId,system);
+  const system=composeSystem({start,mode,scopeFiles,protocol,feedbackContext,used,rules:activeRules})+(connections.model.vision?'':'\n当前选择的是纯文本模型，不能读取图片像素。可提取解析正文和表格；仅图中存在的信息须说明模型不支持图片，不得声称已看图或猜测图中内容。');recordPrompt(pid,runId,system);
   const loader=new DefaultResourceLoader({cwd:ROOT,agentDir,settingsManager:settings,noExtensions:true,noContextFiles:true,noPromptTemplates:true,noThemes:true,noSkills:true,skillsOverride:()=>({skills:[],diagnostics:[]}),systemPromptOverride:()=>system});await loader.reload();
   let finished=false, revised=false, toolsCalled=0;
   const isReview=mode!=='extract';

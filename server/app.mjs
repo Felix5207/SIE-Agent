@@ -15,6 +15,7 @@ import { registerColumnRoutes } from './columns.mjs';
 import { registerReaderRoutes } from './reader.mjs';
 import { registerWorkspaceRoutes } from './workspace.mjs';
 import { registerExtractionRoutes } from './extraction.mjs';
+import { registerMemoryRuleRoutes } from './memory-rules.mjs';
 
 export async function createServerApp({desktopToken=process.env.SIE_DESKTOP_TOKEN||'',production=process.env.NODE_ENV==='production',rootDir=ROOT,recoverJobs=true,resumePendingFeedback=true}={}) {
 const app=express();
@@ -32,6 +33,7 @@ function fileOf(pid,fid){const p=getProject(pid);const f=p.files.find(f=>f.id===
 registerWorkspaceRoutes(app, { editable });
 registerRecoveryRoutes(app, { editable, enqueue });
 registerExtractionRoutes(app, { editable, enqueue });
+registerMemoryRuleRoutes(app, { editable });
 registerReaderRoutes(app);
 registerColumnRoutes(app, { editable });
 registerConnectionRoutes(app);

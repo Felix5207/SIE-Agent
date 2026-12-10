@@ -55,6 +55,7 @@ export async function exportBook(project, outputPath, baseUrl) {
   add(meta, ['模型', models.join('、') || '未记录']);
   add(meta, ['导出说明','空白代表未获得可提交的值；请同时查看证据与复核、待复核与缺失工作表。生成ID不代表论文原始编号。']);
   add(meta, ['经验版本',json(project.applied_memories || [])]);
+  add(meta, ['已启用提取规则',json(project.runs?.findLast?.(r => Array.isArray(r.applied_rules))?.applied_rules || project.applied_rules || (project.extraction_rules || []).filter(r => r.enabled).map(r => ({ id:r.id, title:r.title, field:r.field, version:r.version })))]);
   add(meta, ['当前坐标估算约定',json(project.coordinate_policy || {})]);
   const workflow = project.workflow;
   if (workflow) {

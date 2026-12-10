@@ -28,7 +28,7 @@ function Popup({anchor,onClose,children,label,className=''}){
 }
 const item=(Icon,text,fn,extra={})=><button type="button" role="menuitem" onClick={fn} {...extra}><Icon size={16}/><span>{text}</span></button>;
 
-export function WorkspaceSidebar({api,Modal,projects,selectedId,selectedFolderId,screen,collapsed,setCollapsed,health,working,home,onCreate,openProject,navigate,onUpdated,onTrashed,onFolderSelect,onFolderUpdated,onFolderDeleted,profile,setProfile,onConnectionsChanged}){
+export function WorkspaceSidebar({api,Modal,projects,selectedId,selectedFolderId,screen,collapsed,setCollapsed,health,working,home,onCreate,onTemplates,openProject,navigate,onUpdated,onTrashed,onFolderSelect,onFolderUpdated,onFolderDeleted,profile,setProfile,onConnectionsChanged}){
   const [menu,setMenu]=useState(null),[dialog,setDialog]=useState(null),[target,setTarget]=useState(null),[name,setName]=useState(''),[folderId,setFolderId]=useState('');
   const [folders,setFolders]=useState([]),[trash,setTrash]=useState([]),[shares,setShares]=useState([]),[error,setError]=useState(''),[pending,setPending]=useState(false),[notice,setNotice]=useState(''),[helpOpen,setHelpOpen]=useState(false);
   const [form,setForm]=useState(profile),[exited,setExited]=useState(false);
@@ -55,6 +55,7 @@ export function WorkspaceSidebar({api,Modal,projects,selectedId,selectedFolderId
         <button onClick={go(onCreate)} disabled={working} title="新建提取"><SquarePen size={17}/><span>新建提取</span></button>
         <button className={screen==='workspace'||screen==='recents'&&!selectedFolderId?'active':''} onClick={go(()=>navigate('recents'))} title="工作区"><Table2 size={17}/><span>工作区</span></button>
         <button className={screen==='library'?'active':''} onClick={go(()=>navigate('library'))} title="文献库"><Library size={17}/><span>文献库</span></button>
+        <button onClick={go(onTemplates)} title="模板库"><Layers size={17}/><span>模板库</span></button>
       </nav>
       <nav aria-label="服务配置"><button className={dialog==='connections'?'active':''} onClick={go(()=>show('connections'))} title="API 配置"><Settings size={17}/><span>API 配置</span></button></nav>
       <section className="sidebar-section folder-nav" aria-label="项目">
