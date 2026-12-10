@@ -1,5 +1,8 @@
 import {FailureNotice,CorrectionForm} from './CorrectionUI.jsx';
 import {ConnectionSettings} from './ConnectionSettings.jsx';
+import {getDesktop} from './desktop-bridge.js';
+import {WorkspaceManagerModal} from './WorkspaceManagerModal.jsx';
+import {OnboardingModal} from './OnboardingModal.jsx';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Plus, Search, Library, FolderPlus, PanelLeftClose, PanelLeftOpen, ChevronDown, ChevronRight, ChevronLeft, ArrowRight, ArrowUp, X, Upload, FileText, Table2, Download, Check, CircleHelp, MoreHorizontal, Settings2, Quote, ExternalLink, Pencil, Trash2, LoaderCircle, Square, MessageSquare, History, FlaskConical, Layers, AlertCircle, CheckCircle2} from 'lucide-react';
@@ -59,9 +62,16 @@ function ChatPanel({project,selected,onClose,onSend,onPromoteRule,working,busy})
 }
 
 function App(){
+  const desktop=getDesktop();
+  const [desktopInfo,setDesktopInfo]=useState(null),[onboarding,setOnboarding]=useState(false),[manageWorkspace,setManageWorkspace]=useState(false),[exportSaved,setExportSaved]=useState(null);
+  const refreshDesktop=()=>desktop?.getInfo().then(setDesktopInfo);
+  useEffect(()=>{if(!desktop)return;refreshDesktop().catch(e=>setError(e.message));return desktop.onExportSaved(setExportSaved);},[]);
+  const onboardingChecked=useRef(false);
+  useEffect(()=>{if(!desktop)return;const openOriginal=e=>{const link=e.target.closest?.('a[href]');if(!link)return;const url=new URL(link.href,location.href);if(url.origin!==location.origin)return;const match=url.pathname.match(/^\/api\/projects\/([^/]+)\/files\/([^/]+)\/original$/);if(match){e.preventDefault();desktop.openProjectFile(decodeURIComponent(match[1]),decodeURIComponent(match[2])).catch(error=>setError(error.message));}};document.addEventListener('click',openOriginal);return()=>document.removeEventListener('click',openOriginal);},[]);
   const [connectionWorking,setConnectionWorking]=useState(false);
   const [projects,setProjects]=useState([]),[project,setProject]=useState(null),[selectedId,setSelectedId]=useState(()=>new URLSearchParams(location.search).get('project'));
   const [screen,setScreen]=useState(selectedId?'workspace':'recents'),[step,setStep]=useState('results'),[health,setHealth]=useState(null),[collapsed,setCollapsed]=useState(false),[modal,setModal]=useState(null),[working,setWorking]=useState(false),[error,setError]=useState('');
+  useEffect(()=>{if(!desktopInfo||!health||!health.configured||onboardingChecked.current)return;onboardingChecked.current=true;if(!desktopInfo.onboardingDismissed&&(!health.configured.model||!health.configured.mineru))setOnboarding(true);},[desktopInfo,health]);
   const [paperSelection,setPaperSelection]=useState([]),[searchOpen,setSearchOpen]=useState(false);
   const [ruleDraft,setRuleDraft]=useState(null),[templates,setTemplates]=useState([]);
   useEffect(()=>{setPaperSelection([]);setSearchOpen(false);},[selectedId]);
@@ -131,7 +141,7 @@ function App(){
   const ruleButton=<button className="button" onClick={()=>setPanel(panel==='rules'?null:'rules')}>规则记忆 <span className="rule-scope">{enabledCount}</span></button>;
   const rulesPanel=project&&<MemoryRulesPanel project={project} onClose={()=>setPanel(null)} onEdit={editRule} onToggle={toggleRule} onDelete={deleteRule} onSaveTemplate={()=>setModal('save-template')} onTemplates={openTemplates} working={working||busy}/>;
   return <div className={`extract-app ${collapsed?'collapsed':''}`}>
-    <WorkspaceSidebar api={api} Modal={Modal} projects={projects} selectedId={selectedId} selectedFolderId={folder?.id} screen={screen} collapsed={collapsed} setCollapsed={setCollapsed} health={health} working={working} home={home} onCreate={folderId=>act(()=>create(folderId))} onTemplates={openTemplates} openProject={openProject} profile={profile} setProfile={setProfile} onConnectionsChanged={refreshHealth}
+    <WorkspaceSidebar desktopInfo={desktopInfo} onManageWorkspace={()=>setManageWorkspace(true)} api={api} Modal={Modal} projects={projects} selectedId={selectedId} selectedFolderId={folder?.id} screen={screen} collapsed={collapsed} setCollapsed={setCollapsed} health={health} working={working} home={home} onCreate={folderId=>act(()=>create(folderId))} onTemplates={openTemplates} openProject={openProject} profile={profile} setProfile={setProfile} onConnectionsChanged={refreshHealth}
       navigate={next=>{setFolder(null);setQuery('');setScreen(next);if(next==='library')act(async()=>setLibrary(await api('/library')));}}
       onUpdated={async p=>{if(p?.id===selectedId)setProject(p);await refreshList();}}
       onTrashed={async p=>{if(p.id===selectedId)home();await refreshList();}}
@@ -141,6 +151,7 @@ function App(){
     <main className="app-main">
       {screen==='workspace'&&<div className="connection-toolbar"><span>提取模型：{health?.model||'未配置'}</span><span>解析：{health?.mineru_name||'未配置'}</span><button className="button small" onClick={()=>setModal('connections')}><Settings2 size={13}/>API 配置</button></div>}
       {notice&&<div className="workspace-notice" role="status"><CheckCircle2 size={16}/>{notice}<button className="icon-btn" aria-label="关闭通知" onClick={()=>setNotice('')}><X size={14}/></button></div>}
+      {exportSaved&&<div className="workspace-notice" role="status"><CheckCircle2 size={16}/>已保存：{exportSaved.filename}<button className="text-button" onClick={()=>desktop.openPathInExplorer(exportSaved.path).catch(e=>setError(e.message))}>打开文件</button><button className="text-button" onClick={()=>desktop.openPathInExplorer(exportSaved.path,true).catch(e=>setError(e.message))}>打开所在文件夹</button><button className="icon-btn" aria-label="关闭通知" onClick={()=>setExportSaved(null)}><X size={14}/></button></div>}
       {error&&<div className="error-banner" role="alert"><AlertCircle size={16}/><span>{error}</span><IconButton label="关闭错误提示" onClick={()=>setError('')}><X size={15}/></IconButton></div>}
       {screen==='recents'&&<section className="listing-page"><h1>{folder?folder.name:'最近任务'}</h1><div className="listing-tools"><div className="search-box"><Search size={16}/><input autoFocus aria-label="搜索任务" placeholder="搜索你的任务…" value={query} onChange={e=>setQuery(e.target.value)}/></div><button className="button primary" onClick={()=>act(()=>create(folder?.id))} disabled={working}><Plus size={15}/> 新建提取</button><button className="button" onClick={openTemplates} disabled={working}>从模板新建</button></div><div className="project-list">{projects.filter(p=>(!folder||p.folder_id===folder.id)&&displayName(p.name).toLowerCase().includes(query.toLowerCase())).map(p=><button key={p.id} onClick={()=>openProject(p)}><Table2 size={20}/><span><strong>{displayName(p.name)}</strong><small>{p.stats.documents} 篇论文 · {p.stats.fields} 列 · {statusLabels[p.status]||p.status}</small></span><time>{new Date(p.updated_at).toLocaleDateString()}</time><ChevronRight size={15}/></button>)}{!projects.some(p=>(!folder||p.folder_id===folder.id)&&displayName(p.name).toLowerCase().includes(query.toLowerCase()))&&<p>暂无匹配任务。可从侧栏的任务菜单将提取添加到此项目。</p>}</div></section>}
       {screen==='library'&&<section className="listing-page"><h1>文献库</h1><p className="muted">本地研究任务中的论文资料。</p><div className="search-box"><Search size={16}/><input aria-label="搜索文献库" placeholder="搜索论文…" value={query} onChange={e=>setQuery(e.target.value)}/></div><div className="library-list">{library.filter(f=>f.name.toLowerCase().includes(query.toLowerCase())).map(f=><article key={`${f.project_id}-${f.id}`}><FileText size={21}/><div><a href={`/api/projects/${f.project_id}/files/${f.id}/original`} target="_blank" rel="noreferrer">{f.name}</a><small>{f.project_name}</small></div><button className="text-button" onClick={()=>openProject({id:f.project_id})}>打开任务 <ArrowRight size={14}/></button></article>)}{!library.length&&<p>在任务中上传论文，建立你的文献库。</p>}</div></section>}
@@ -176,6 +187,8 @@ function App(){
     {modal==='library'&&<Modal title="从文献库选择论文" wide onClose={()=>setModal(null)}><div className="library-picker">{library.map(f=>{const key=`${f.project_id}:${f.id}`;return <label key={key}><input type="checkbox" checked={librarySelection.includes(key)} onChange={e=>setLibrarySelection(v=>e.target.checked?[...v,key]:v.filter(k=>k!==key))}/><FileText size={18}/><span>{f.name}<small>{f.project_name}</small></span></label>;})}{!library.length&&<p>文献库为空，请先上传论文。</p>}</div><footer className="modal-footer"><span>{librarySelection.length} 项已选择</span><button className="button primary" disabled={working||busy||!librarySelection.length} onClick={()=>act(async()=>{const p=project||await create();const items=library.filter(f=>librarySelection.includes(`${f.project_id}:${f.id}`)).map(f=>({project_id:f.project_id,id:f.id}));return finishPaperImport(await api(`/extractions/${p.id}/import`,{items}));})}>添加论文 <ArrowRight size={15}/></button></footer></Modal>}
     {modal==='connections'&&<Modal title="模型与 MinerU API 配置" wide onClose={()=>!connectionWorking&&setModal(null)}><ConnectionSettings onChanged={refreshHealth} onBusyChange={setConnectionWorking}/></Modal>}
     {modal==='about'&&<Modal title="科研工作区" onClose={()=>setModal(null)}><div className="modal-content about-content"><Layers size={32}/><h3>SIE · 提取数据</h3><p>参考 Elicit 提取流程构建的本地科研工作区，与 Elicit 无隶属关系。</p><dl><dt>Agent 内核</dt><dd>Pi Coding Agent SDK</dd><dt>模型</dt><dd>{health?.model||'连接中…'}</dd><dt>PDF 解析</dt><dd>MinerU</dd><dt>数据存储</dt><dd>本地工作区</dd></dl><a href="https://support.elicit.com/en/articles/14759154-systematic-reviews-in-elicit" target="_blank" rel="noreferrer">官方流程参考 <ExternalLink size={13}/></a></div></Modal>}
+    {onboarding&&desktopInfo&&<OnboardingModal Modal={Modal} info={desktopInfo} health={health} onChanged={refreshHealth} onManage={()=>setManageWorkspace(true)} onClose={()=>{setOnboarding(false);refreshDesktop();}}/>}
+    {manageWorkspace&&desktopInfo&&<WorkspaceManagerModal Modal={Modal} info={desktopInfo} onRefresh={refreshDesktop} onClose={()=>setManageWorkspace(false)}/>}
   </div>;
 }
 function EditAnswer({cell,field,working,onSave}){

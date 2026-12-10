@@ -21,8 +21,8 @@ async function request(route,body,method=body===undefined?'GET':'POST') {
   const res=await fetch('/api/connections'+route,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   const data=await res.json();if(!res.ok)throw new Error(data.error||'请求失败');return data;
 }
-export function ConnectionSettings({onChanged=()=>{},onBusyChange=()=>{}}) {
-  const [config,setConfig]=useState(null),[category,setCategory]=useState('models'),[form,setForm]=useState(null),[preset,setPreset]=useState('custom');
+export function ConnectionSettings({onChanged=()=>{},onBusyChange=()=>{},initialCategory='models'}) {
+  const [config,setConfig]=useState(null),[category,setCategory]=useState(initialCategory),[form,setForm]=useState(null),[preset,setPreset]=useState('custom');
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[models,setModels]=useState([]);
   const refresh=async()=>{const c=await request('');setConfig(c);return c;};
   useEffect(()=>{let mounted=true;request('').then(c=>{if(mounted)setConfig(c);}).catch(e=>{if(mounted)setError(e.message);});return()=>{mounted=false;};},[]);
