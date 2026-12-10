@@ -39,5 +39,5 @@ export async function evidenceImage(p,eid){
 }
 export function registerReaderRoutes(app){
   app.get('/api/projects/:pid/files/:fid/reader',(req,res)=>res.json(readerDocument(getProject(req.params.pid),req.params.fid)));
-  app.get('/api/projects/:pid/evidence/:eid/image',async(req,res)=>{const file=await evidenceImage(getProject(req.params.pid),req.params.eid);res.setHeader('Cache-Control','private, max-age=86400');res.sendFile(file);});
+  app.get('/api/projects/:pid/evidence/:eid/image',async(req,res)=>{const file=await evidenceImage(getProject(req.params.pid),req.params.eid);res.setHeader('Cache-Control','private, max-age=86400');res.sendFile(file,{dotfiles:'allow'});});
 }

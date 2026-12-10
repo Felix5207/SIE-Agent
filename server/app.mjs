@@ -126,23 +126,23 @@ app.post('/api/projects/:pid/manual-edit',(req,res)=>{
 app.get('/api/projects/:pid/export',async(req,res)=>{
   const p=selectedExport(getProject(req.params.pid),req.query.records);if(!p.records.length)throw new Error('暂无可导出结果');
   const dir=path.join(directory(p.id),'exports');fs.mkdirSync(dir,{recursive:true});const dest=path.join(dir,`extraction-${Date.now()}.xlsx`);
-  await runDocumentOp({op:'export',project:p,output:dest,base_url:`${req.protocol}://${req.get('host')}`});res.download(dest,'SIE-Agent-提取结果.xlsx');
+  await runDocumentOp({op:'export',project:p,output:dest,base_url:`${req.protocol}://${req.get('host')}`});res.download(dest,'SIE-Agent-提取结果.xlsx',{dotfiles:'allow'});
 });
-app.get('/api/projects/:pid/files/:fid/original',(req,res)=>{const f=fileOf(req.params.pid,req.params.fid),filePath=resolveProjectFilePath(req.params.pid,f);if(f.ext==='.pdf')res.type('application/pdf').sendFile(filePath);else res.download(filePath,path.basename(f.name));});
+app.get('/api/projects/:pid/files/:fid/original',(req,res)=>{const f=fileOf(req.params.pid,req.params.fid),filePath=resolveProjectFilePath(req.params.pid,f);if(f.ext==='.pdf')res.type('application/pdf').sendFile(filePath,{dotfiles:'allow'});else res.download(filePath,path.basename(f.name),{dotfiles:'allow'});});
 app.get('/api/projects/:pid/files/:fid/page/:page',async(req,res)=>{
   const f=fileOf(req.params.pid,req.params.fid),filePath=resolveProjectFilePath(req.params.pid,f);const page=Number(req.params.page);if(!Number.isInteger(page)||page<0||page>10000)throw new Error('非法页码');
-  if(f.ext!=='.pdf'){if(['.png','.jpg','.jpeg','.webp','.bmp','.tiff'].includes(f.ext))return res.sendFile(filePath);throw new Error('此文件使用段落/单元格定位');}
+  if(f.ext!=='.pdf'){if(['.png','.jpg','.jpeg','.webp','.bmp','.tiff'].includes(f.ext))return res.sendFile(filePath,{dotfiles:'allow'});throw new Error('此文件使用段落/单元格定位');}
   const dir=path.join(directory(req.params.pid),'previews',f.id);fs.mkdirSync(dir,{recursive:true});const dest=path.join(dir,`${page}.png`);
-  if(!fs.existsSync(dest))await runDocumentOp({op:'render',path:filePath,page,output:dest});res.setHeader('Cache-Control','private, max-age=86400');res.sendFile(dest);
+  if(!fs.existsSync(dest))await runDocumentOp({op:'render',path:filePath,page,output:dest});res.setHeader('Cache-Control','private, max-age=86400');res.sendFile(dest,{dotfiles:'allow'});
 });
 app.get('/api/projects/:pid/runs/:runid/transcript',(req,res)=>{
   const p=getProject(req.params.pid);if(!p.runs.some(r=>r.id===req.params.runid))throw new Error('运行记录不存在');
-  const f=path.join(directory(p.id),'runs',req.params.runid,'pi-messages.json');if(!fs.existsSync(f))throw new Error('任务运行中，记录将在结束后保存');res.download(f,'pi-messages.json');
+  const f=path.join(directory(p.id),'runs',req.params.runid,'pi-messages.json');if(!fs.existsSync(f))throw new Error('任务运行中，记录将在结束后保存');res.download(f,'pi-messages.json',{dotfiles:'allow'});
 });
 app.use('/api',(req,res)=>res.status(404).json({error:'接口不存在'}));
 if(production) {
   app.use(express.static(path.join(rootDir,'dist')));
-  app.get('/{*splat}',(req,res)=>res.sendFile(path.join(rootDir,'dist/index.html')));
+  app.get('/{*splat}',(req,res)=>res.sendFile(path.join(rootDir,'dist/index.html'),{dotfiles:'allow'}));
 }else {
   const {createServer}=await import('vite');const vite=await createServer({root:rootDir,server:{middlewareMode:true},appType:'spa'});app.locals.vite=vite;app.use(vite.middlewares);
 }
